@@ -120,7 +120,7 @@ docker compose exec backend npm run seed
 
 1. Mở [Lưới giám sát](http://127.0.0.1:5173/), cuộn qua danh sách để xem 10 camera. Lưới chỉ phát các ô đang trong màn hình. Bấm đúp một ô để xem luồng nét rồi quay lại lưới. Nếu WebRTC không kết nối được, trình phát chuyển sang HLS và hiện nhãn **Trễ ~3-10s**.
 2. Mở [Danh sách](http://127.0.0.1:5173/#/manage). Để thử thêm camera giả, chọn hãng **Camera giả** và dùng `rtsp://mediamtx:8554/cam1_main` cùng `rtsp://mediamtx:8554/cam1_sub`. Bấm **Kiểm tra kết nối**, lưu, mở lưới xem hình rồi xóa camera vừa thêm.
-3. Mở [Swagger](http://127.0.0.1:3000/api/docs/) nếu muốn gọi trực tiếp các API quản lý.
+3. Để mở [Swagger](http://127.0.0.1:3000/api/docs/) trên máy cục bộ, đặt `SWAGGER_ENABLED=true` trong `.env` rồi chạy `docker compose up -d backend`. Mặc định Swagger tắt.
 
 ## Kiểm tra từng dịch vụ
 
@@ -220,6 +220,24 @@ Các biến cấu hình nằm trong [`.env.example`](.env.example). Sau khi sử
 | `HEALTH_CONCURRENCY` | 3 | Số camera tối đa kiểm tra cùng lúc. |
 | `EVENTS_RETENTION_DAYS` | 90 | Số ngày giữ sự kiện. Backend dọn khi khởi động và mỗi ngày. |
 | `RTSP_ALLOWED_INTERNAL_HOSTS` | `mediamtx` | Danh sách hostname nội bộ được dùng cho hãng **Camera giả**. Nhiều tên phân cách bằng dấu phẩy. |
+| `AUTH_SESSION_HOURS` | `12` | Thời hạn tuyệt đối của phiên khi triển khai đăng nhập. Tài khoản có thể dùng thời hạn riêng. |
+| `AUTH_COOKIE_SECURE` | `false` | Đặt `true` khi hệ thống đăng nhập được phục vụ qua HTTPS để cookie phiên chỉ đi qua kết nối bảo mật. |
+| `AUTH_EVENTS_RETENTION_DAYS` | `180` | Số ngày giữ lịch sử xác thực khi tác vụ dọn sự kiện được triển khai. |
+| `SWAGGER_ENABLED` | `false` | Đặt `true` để bật giao diện và bản đặc tả Swagger. |
+
+### Tạo và quản lý tài khoản
+
+Khi backend chạy và đã áp dụng migration, tạo quản trị viên bằng CLI.
+
+```powershell
+docker compose exec backend npm run user:create -- --username admin --role admin
+docker compose exec backend npm run user:list
+docker compose exec backend npm run user:reset-password -- --username admin
+```
+
+CLI hỏi mật khẩu hai lần trên terminal và ẩn ký tự nhập. Khi tự động hóa, dùng `docker compose exec -T` và truyền đúng một dòng qua đầu vào chuẩn từ nguồn giữ bí mật. Khi đặt lại mật khẩu, CLI thu hồi các phiên hiện có của tài khoản. Tùy chọn `--generate` tạo mật khẩu 20 ký tự, in một lần ra đầu ra chuẩn và yêu cầu đổi mật khẩu ở lần đăng nhập sau. Chạy tùy chọn này trên terminal riêng. `user:create` cũng nhận `--display-name` và `--session-hours`. L1 chuẩn bị dữ liệu và CLI, trang đăng nhập sẽ được triển khai ở các bước tiếp theo.
+
+Chạy `node scripts/test/run.mjs --auth-data` để kiểm tra migration và CLI trên Docker Compose cô lập.
 
 Lưới **Giám sát** và bảng **Danh sách** cập nhật trạng thái qua Socket.IO, namespace `/realtime` trên đường dẫn nginx `/socket.io/`. Chấm xanh là trực tuyến, đỏ là mất kết nối, vàng là đang kết nối và xám là đã tắt hoặc chưa xác định. Ô camera mất kết nối hiển thị thời điểm cuối cùng thấy camera. Nếu backend tạm dừng, trang giữ dữ liệu gần nhất và tự thử lại.
 

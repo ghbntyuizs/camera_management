@@ -73,8 +73,10 @@ function missingGuards(routes) {
 
 test('Mọi route HTTP của ứng dụng có guard, trừ route công khai', async t => {
   const key = process.env.CAMERA_ENCRYPTION_KEY;
+  const swagger = process.env.SWAGGER_ENABLED;
   // Chỉ khởi tạo bộ định tuyến. Không mở cổng hoặc kết nối cơ sở dữ liệu.
   process.env.CAMERA_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+  process.env.SWAGGER_ENABLED = 'true';
   let app;
   try {
     app = await createApp();
@@ -96,6 +98,8 @@ test('Mọi route HTTP của ứng dụng có guard, trừ route công khai', as
   } finally {
     if (key === undefined) delete process.env.CAMERA_ENCRYPTION_KEY;
     else process.env.CAMERA_ENCRYPTION_KEY = key;
+    if (swagger === undefined) delete process.env.SWAGGER_ENABLED;
+    else process.env.SWAGGER_ENABLED = swagger;
     await app?.close();
   }
 });

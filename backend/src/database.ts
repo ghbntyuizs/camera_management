@@ -6,6 +6,7 @@ import { AddCameraStatusAndEvents1760000001000 } from './migrations/176000000100
 import { PreserveDeletedCameraEvents1760000002000 } from './migrations/1760000002000-preserve-deleted-camera-events';
 import { AddCameraCheckpoint1760000003000 } from './migrations/1760000003000-add-camera-checkpoint';
 import { CreateCameraLocations1760000004000 } from './migrations/1760000004000-create-camera-locations';
+import { CreateUsersAndSessions1760000005000 } from './migrations/1760000005000-create-users-and-sessions';
 
 class MigrationLogger extends SimpleConsoleLogger {
   override logMigration() {
@@ -53,6 +54,7 @@ export const database = new CameraDataSource({
     PreserveDeletedCameraEvents1760000002000,
     AddCameraCheckpoint1760000003000,
     CreateCameraLocations1760000004000,
+    CreateUsersAndSessions1760000005000,
   ],
   migrationsRun: true,
   migrationsTransactionMode: 'all',

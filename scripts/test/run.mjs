@@ -8,6 +8,7 @@ import { crud } from './crud.mjs';
 import { connectionForm } from './connection-form.mjs';
 import { targetsUi } from './targets-ui.mjs';
 import { apiContract } from './api-contract.mjs';
+import { authData } from './auth-data.mjs';
 import { encryption } from './encryption.mjs';
 import { video } from './video.mjs';
 import { statusTests } from './status.mjs';
@@ -29,9 +30,10 @@ const onlyGroupD = process.argv.includes('--group-d');
 const onlyGroupE = process.argv.includes('--group-e');
 const onlyGroupF = process.argv.includes('--group-f');
 const onlyTargetsUi = process.argv.includes('--targets-ui');
+const onlyAuthData = process.argv.includes('--auth-data');
 const contract = process.argv.find(arg => arg.startsWith('--contract='))?.slice('--contract='.length);
 const measureHealth = process.argv.includes('--health-benchmark');
-const allGroups = !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE && !onlyGroupF && !onlyTargetsUi && !contract;
+const allGroups = !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE && !onlyGroupF && !onlyTargetsUi && !onlyAuthData && !contract;
 const env = {
   ...process.env,
   CAMERA_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
@@ -42,6 +44,7 @@ const env = {
   OFFLINE_THRESHOLD_SEC: '12',
   HEALTH_CONCURRENCY: '3',
   EVENTS_RETENTION_DAYS: '90',
+  SWAGGER_ENABLED: onlyAuthData ? 'false' : 'true',
 };
 const args = ['compose', '-p', project, '-f', 'docker-compose.yml', '-f', 'docker-compose.test.yml'];
 const cancelled = new AbortController();
@@ -339,6 +342,7 @@ try {
     return `${project} · cổng ${address.split(':').pop()} · 2 codec sẵn sàng`;
   });
   if (ready) {
+    if (onlyAuthData) await authData({ test, docker, api, args, env, root, until });
     if (contract) await test('Đối chiếu route và phản hồi API', () => apiContract({ base, docker, destination: contract }));
     if (measureHealth) await healthBenchmark({
       test, docker, api, until, env, signal: cancelled.signal,

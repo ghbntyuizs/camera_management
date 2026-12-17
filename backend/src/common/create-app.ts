@@ -31,9 +31,11 @@ export async function createApp() {
     validationError: { target: false, value: false },
     exceptionFactory: errors => validationException(errors),
   }));
-  const swaggerConfig = new DocumentBuilder().setTitle('Giao diện lập trình của hệ thống giám sát camera').setVersion('0.1').build();
-  SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig), {
-    swaggerOptions: { persistAuthorization: false },
-  });
+  if (process.env.SWAGGER_ENABLED === 'true') {
+    const swaggerConfig = new DocumentBuilder().setTitle('Giao diện lập trình của hệ thống giám sát camera').setVersion('0.1').build();
+    SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig), {
+      swaggerOptions: { persistAuthorization: false },
+    });
+  }
   return app;
 }

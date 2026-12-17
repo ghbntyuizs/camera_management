@@ -59,6 +59,10 @@ services:
       HEALTH_CONCURRENCY: ${HEALTH_CONCURRENCY:-3}
       EVENTS_RETENTION_DAYS: ${EVENTS_RETENTION_DAYS:-90}
       RTSP_ALLOWED_INTERNAL_HOSTS: ${RTSP_ALLOWED_INTERNAL_HOSTS:-mediamtx}
+      AUTH_SESSION_HOURS: ${AUTH_SESSION_HOURS:-12}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_EVENTS_RETENTION_DAYS: ${AUTH_EVENTS_RETENTION_DAYS:-180}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health', { signal: AbortSignal.timeout(2500) }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 5s
