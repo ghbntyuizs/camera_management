@@ -1,9 +1,10 @@
 import { Brand, Camera } from './cameras/camera.entity';
-import { CamerasService } from './cameras/cameras.service';
+import { ConnectionSecrets } from './cameras/connection';
+import { MediaMTX } from './streams/mediamtx';
+import { PathSyncService } from './streams/path-sync.service';
 import { database } from './database';
 import { CameraStatus } from './health/camera-health-state';
 import { addCameraEvent } from './events/camera-events';
-import { RealtimeGateway } from './realtime/realtime.gateway';
 import { In } from 'typeorm';
 import { ensureCameraLocation } from './locations/locations.service';
 
@@ -13,7 +14,7 @@ const targets = [
 ];
 
 async function seed() {
-  const service = new CamerasService(new RealtimeGateway());
+  const service = new PathSyncService(new MediaMTX(), new ConnectionSecrets());
   await database.initialize();
   try {
     const source = new URL(process.env.FAKE_RTSP_BASE_URL ?? 'rtsp://mediamtx:8554/');

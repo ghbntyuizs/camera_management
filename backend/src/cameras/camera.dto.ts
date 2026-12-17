@@ -1,8 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsEnum, IsIn, IsInt, IsString, IsUUID, Length, Max, Min, ValidateIf } from 'class-validator';
 import { Brand } from './camera.entity';
-import { eventMessages, type CameraEventType } from '../events/camera-events';
 
 export class ConnectionInput {
   @ApiProperty({ example: 'rtsp://mediamtx:8554/cam1_main', description: 'URL RTSP của luồng nét' })
@@ -91,30 +90,4 @@ export class TestConnectionInput extends PartialType(ConnectionInput, { skipNull
   @ValidateIf((_, value) => value !== undefined)
   @IsUUID(undefined, { message: 'Mã định danh không hợp lệ.' })
   camera_id?: string;
-}
-
-export class EventsQuery {
-  @ApiPropertyOptional({ format: 'uuid', description: 'Mã camera dùng để lọc sự kiện' })
-  @IsOptional()
-  @IsUUID(undefined, { message: 'Mã định danh không hợp lệ.' })
-  cameraId?: string;
-
-  @ApiPropertyOptional({ enum: Object.keys(eventMessages), description: 'Loại sự kiện' })
-  @IsOptional()
-  @IsIn(Object.keys(eventMessages), { message: 'Loại sự kiện không hợp lệ.' })
-  type?: CameraEventType;
-
-  @ApiPropertyOptional({ default: 1, minimum: 1, description: 'Số trang' })
-  @Type(() => Number)
-  @IsInt({ message: 'Giá trị phải là số nguyên.' })
-  @Min(1, { message: 'Giá trị phải từ 1 trở lên.' })
-  @Max(1000000, { message: 'Giá trị không được vượt quá 1000000.' })
-  page = 1;
-
-  @ApiPropertyOptional({ default: 50, minimum: 1, maximum: 200, description: 'Số sự kiện mỗi trang' })
-  @Type(() => Number)
-  @IsInt({ message: 'Giá trị phải là số nguyên.' })
-  @Min(1, { message: 'Giá trị phải từ 1 trở lên.' })
-  @Max(200, { message: 'Giá trị không được vượt quá 200.' })
-  pageSize = 50;
 }

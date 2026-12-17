@@ -1,25 +1,21 @@
-import { Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { Camera } from '../cameras/camera.entity';
 import { addCameraEvent } from '../events/camera-events';
 import { assessHealth, CameraStatus, needsHealthCheck, type HealthState } from './camera-health-state';
 import { database } from '../database';
-import type { MediaMTX } from '../streams/mediamtx';
-import type { CameraStatusNotice } from '../realtime/realtime.gateway';
-import type { ConnectionSecrets } from '../cameras/connection';
+import { MediaMTX } from '../streams/mediamtx';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { ConnectionSecrets } from '../cameras/connection';
+import { integerSetting } from '../common/config';
 import { healthProbeMode, probeCameraHealth } from './camera-health-probe';
 
 const seenWriteInterval = 300000;
 const retentionInterval = 86400000;
 
-function integerSetting(name: string, fallback: number) {
-  const value = Number(process.env[name] ?? fallback);
-  if (!Number.isSafeInteger(value) || value < 1 || value > 2147483) throw new Error(`Giá trị không hợp lệ cho ${name}`);
-  return value;
-}
-
 type Job = { camera: Camera; dueAt: number; state: HealthState };
 
-export class CameraHealthChecker {
+@Injectable()
+export class CameraHealthChecker implements OnModuleDestroy {
   private readonly logger = new Logger(CameraHealthChecker.name);
   private readonly interval = integerSetting('HEALTH_CHECK_INTERVAL_SEC', 20) * 1000;
   private readonly threshold = integerSetting('OFFLINE_THRESHOLD_SEC', 30) * 1000;
@@ -37,7 +33,7 @@ export class CameraHealthChecker {
   constructor(
     private readonly media: MediaMTX,
     private readonly secrets: ConnectionSecrets,
-    private readonly notify: (camera: CameraStatusNotice) => void,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   async start() {
@@ -53,7 +49,7 @@ export class CameraHealthChecker {
     void this.cleanEvents();
   }
 
-  stop() {
+  onModuleDestroy() {
     clearInterval(this.timer);
     clearInterval(this.retentionTimer);
     this.timer = undefined;
@@ -151,7 +147,7 @@ export class CameraHealthChecker {
       job.state = result.state;
       job.dueAt = now + result.nextDelay;
       if (result.event === 'offline') this.logger.warn(`Camera ${id} mất kết nối (${code}).`);
-      if (result.event) this.notify(job.camera);
+      if (result.event) this.realtime.status(job.camera);
     } catch {
       job.dueAt = Date.now() + Math.min(5000, this.interval);
       this.logger.warn('Tạm hoãn kiểm tra trạng thái camera.');
