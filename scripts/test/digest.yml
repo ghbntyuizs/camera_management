@@ -1,0 +1,12 @@
+logDestinations: []
+rtspAuthMethods: [digest]
+authInternalUsers:
+  - user: any
+    permissions:
+      - action: publish
+  - user: tester
+    pass: 'CANARY-pw-7f3a@#'
+    permissions:
+      - action: read
+paths:
+  live:

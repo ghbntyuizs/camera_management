@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kiểm tra camera WebRTC</title>
+    <style>
+      body { margin: 2rem auto; padding: 0 1rem; max-width: 68rem; color: #e4ebf2; background: #111820; font: 1rem system-ui, sans-serif; }
+      h1 { font-size: 1.5rem; }
+      form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+      input, button { font: inherit; padding: .45rem .65rem; }
+      iframe { display: block; width: 100%; aspect-ratio: 16 / 9; margin-top: 1rem; border: 0; background: #080b0f; }
+      a { color: #a4d5ff; }
+    </style>
+  </head>
+  <body>
+    <h1>Kiểm tra camera WebRTC</h1>
+    <form id="stream-form">
+      <label for="path">Path MediaMTX</label>
+      <input id="path" value="cam1_main" pattern="[A-Za-z0-9_\-]+" required list="streams">
+      <datalist id="streams">
+        <option value="cam1_main"></option>
+        <option value="cam1_sub"></option>
+      </datalist>
+      <button type="submit">Xem</button>
+      <a id="direct-link" target="_blank" rel="noopener">Mở trang MediaMTX</a>
+    </form>
+    <iframe id="player" title="Video camera qua WebRTC" allow="autoplay; fullscreen" allowfullscreen></iframe>
+    <script>
+      const form = document.querySelector('#stream-form');
+      const path = document.querySelector('#path');
+      const player = document.querySelector('#player');
+      const directLink = document.querySelector('#direct-link');
+
+      function loadStream() {
+        const url = new URL(`http://127.0.0.1:8889/${encodeURIComponent(path.value)}/`);
+        url.searchParams.set('muted', 'true');
+        url.searchParams.set('autoplay', 'true');
+        player.src = url.href;
+        directLink.href = url.href;
+      }
+
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        loadStream();
+      });
+      loadStream();
+    </script>
+  </body>
+</html>

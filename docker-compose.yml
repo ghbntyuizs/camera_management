@@ -1,0 +1,84 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.22.1
+    restart: unless-stopped
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - "127.0.0.1:8554:8554"
+      - "127.0.0.1:8889:8889"
+      - "127.0.0.1:8888:8888"
+      - "127.0.0.1:8189:8189/udp"
+      - "127.0.0.1:8189:8189/tcp"
+
+  fake-cameras:
+    build:
+      context: .
+      dockerfile: scripts/fake-cameras.Dockerfile
+    init: true
+    restart: unless-stopped
+    environment:
+      RTSP_PUBLISH_BASE: rtsp://mediamtx:8554
+    volumes:
+      - ./videos:/app/videos:ro
+    depends_on:
+      mediamtx:
+        condition: service_started
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: camera
+      POSTGRES_USER: camera
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-camera-demo}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "camera", "-d", "camera"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  backend:
+    build: ./backend
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      BIND_HOST: 0.0.0.0
+      POSTGRES_HOST: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-camera-demo}
+      CAMERA_ENCRYPTION_KEY: ${CAMERA_ENCRYPTION_KEY:?Set CAMERA_ENCRYPTION_KEY to 64 hex digits}
+      MEDIAMTX_API_URL: http://mediamtx:9997
+      RECONCILE_INTERVAL_SEC: ${RECONCILE_INTERVAL_SEC:-20}
+      HEALTH_CHECK_INTERVAL_SEC: ${HEALTH_CHECK_INTERVAL_SEC:-20}
+      HEALTH_PROBE_MODE: ${HEALTH_PROBE_MODE:-direct}
+      OFFLINE_THRESHOLD_SEC: ${OFFLINE_THRESHOLD_SEC:-30}
+      HEALTH_CONCURRENCY: ${HEALTH_CONCURRENCY:-3}
+      EVENTS_RETENTION_DAYS: ${EVENTS_RETENTION_DAYS:-90}
+      RTSP_ALLOWED_INTERNAL_HOSTS: ${RTSP_ALLOWED_INTERNAL_HOSTS:-mediamtx}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health', { signal: AbortSignal.timeout(2500) }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      start_period: 15s
+      retries: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mediamtx:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

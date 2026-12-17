@@ -1,0 +1,87 @@
+services:
+  mediamtx:
+    ports: !override
+      - "127.0.0.1:${TEST_WEBRTC_PORT:?}:8889"
+      - "127.0.0.1:${TEST_HLS_PORT:?}:8888"
+      - "127.0.0.1:${TEST_RTSP_PORT:?}:8554"
+      - "127.0.0.1:${TEST_CONTROL_PORT:?}:9997"
+      - "127.0.0.1:${TEST_ICE_PORT:?}:${TEST_ICE_PORT:?}/tcp"
+      - "127.0.0.1:${TEST_ICE_PORT:?}:${TEST_ICE_PORT:?}/udp"
+    environment:
+      MTX_WEBRTCLOCALUDPADDRESS: ":${TEST_ICE_PORT:?}"
+      MTX_WEBRTCLOCALTCPADDRESS: ":${TEST_ICE_PORT:?}"
+  backend:
+    ports: !override
+      - "127.0.0.1:${TEST_BACKEND_PORT:?}:3000"
+    environment:
+      PUBLIC_WEBRTC_URL: "http://127.0.0.1:${TEST_WEBRTC_PORT:?}"
+      PUBLIC_HLS_URL: "http://127.0.0.1:${TEST_HLS_PORT:?}"
+      MEDIAMTX_API_URL: http://fixture-control:9997
+    depends_on:
+      fixture-control:
+        condition: service_started
+    volumes:
+      - ./backend/test:/app/test:ro
+  frontend:
+    ports: !override
+      - "127.0.0.1:${TEST_FRONTEND_PORT:?}:80"
+
+  fixture-auth:
+    image: bluenviron/mediamtx:1.22.1
+    volumes:
+      - ./scripts/test/auth.yml:/mediamtx.yml:ro
+    depends_on:
+      - fixture-responses
+
+  fixture-digest:
+    image: bluenviron/mediamtx:1.22.1
+    volumes:
+      - ./scripts/test/digest.yml:/mediamtx.yml:ro
+
+  fixture-h265:
+    image: bluenviron/mediamtx:1.22.1
+    volumes:
+      - ./scripts/test/plain.yml:/mediamtx.yml:ro
+
+  fixture-responses:
+    image: node:24-slim
+    volumes:
+      - ./scripts/test/responses.mjs:/fixtures/responses.mjs:ro
+    command: ["node", "/fixtures/responses.mjs"]
+
+  fixture-control:
+    image: node:24-slim
+    volumes:
+      - ./scripts/test/control.mjs:/fixtures/control.mjs:ro
+    command: ["node", "/fixtures/control.mjs"]
+
+  fixture-state:
+    build:
+      context: .
+      dockerfile: scripts/fake-cameras.Dockerfile
+    entrypoint: ["bash", "-o", "pipefail", "-c", "tr -d '\\r' < /fixtures/state-publisher.sh | bash"]
+    volumes:
+      - ./scripts/test/state-publisher.sh:/fixtures/state-publisher.sh:ro
+    init: true
+    restart: unless-stopped
+    depends_on:
+      - mediamtx
+
+  fixture-publish:
+    build:
+      context: .
+      dockerfile: scripts/fake-cameras.Dockerfile
+    entrypoint:
+      - bash
+      - -o
+      - pipefail
+      - -c
+      - tr -d '\r' < /fixtures/publish.sh | bash
+    init: true
+    stop_grace_period: 2s
+    volumes:
+      - ./scripts/test/publish.sh:/fixtures/publish.sh:ro
+    depends_on:
+      - fixture-auth
+      - fixture-digest
+      - fixture-h265

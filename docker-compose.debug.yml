@@ -1,0 +1,4 @@
+services:
+  mediamtx:
+    environment:
+      MTX_LOGLEVEL: debug

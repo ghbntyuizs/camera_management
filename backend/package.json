@@ -1,0 +1,32 @@
+{
+  "name": "camera-backend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "start": "node dist/main.js",
+    "seed": "node dist/seed.js",
+    "migration:run": "node dist/migration-cli.js run",
+    "migration:revert": "node dist/migration-cli.js revert"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/platform-socket.io": "^11.2.12",
+    "@nestjs/swagger": "^11.2.0",
+    "@nestjs/websockets": "^11.2.12",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.0",
+    "pg": "^8.16.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "socket.io": "^4.8.4",
+    "typeorm": "^0.3.28"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3"
+  }
+}

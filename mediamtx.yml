@@ -1,0 +1,33 @@
+logLevel: warn
+logDestinations: [stdout]
+rtsp: true
+rtspAddress: :8554
+rtspTransports: [tcp]
+rtmp: false
+srt: false
+moq: false
+hls: true
+hlsAddress: :8888
+hlsMuxerCloseAfter: 3s
+webrtc: true
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: false
+webrtcAdditionalHosts: [127.0.0.1]
+api: true
+apiAddress: :9997
+authInternalUsers:
+  - user: any
+    permissions:
+      - action: publish
+        path: "~^cam[1-9][0-9]*_(main|sub)$"
+      - action: read
+      - action: api
+
+pathDefaults:
+  sourceOnDemandCloseAfter: 2s
+
+paths:
+  "~^cam[1-9][0-9]*_(main|sub)$":
+    source: publisher

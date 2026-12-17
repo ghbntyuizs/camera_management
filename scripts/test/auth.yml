@@ -1,0 +1,6 @@
+logDestinations: []
+rtspAuthMethods: [basic]
+authMethod: http
+authHTTPAddress: http://fixture-responses:8080/auth
+paths:
+  live:
