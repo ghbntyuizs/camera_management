@@ -1,5 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
-import { CameraStatus } from './camera-health-state';
+import { CameraStatus } from '../health/camera-health-state';
 
 export enum Brand {
   Tapo = 'tapo',

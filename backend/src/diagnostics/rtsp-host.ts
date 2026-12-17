@@ -1,6 +1,6 @@
 import { BlockList, isIP } from 'node:net';
 import { domainToASCII } from 'node:url';
-import { Brand } from './camera.entity';
+import { Brand } from '../cameras/camera.entity';
 
 const blocked = new BlockList();
 blocked.addSubnet('127.0.0.0', 8);

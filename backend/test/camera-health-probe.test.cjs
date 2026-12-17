@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { probeCameraHealth } = require('../dist/camera-health-probe');
-const { MediaMTX } = require('../dist/mediamtx');
-const { diagnosis } = require('../dist/rtsp-diagnostics');
+const { probeCameraHealth } = require('../dist/health/camera-health-probe');
+const { MediaMTX } = require('../dist/streams/mediamtx');
+const { diagnosis } = require('../dist/diagnostics/rtsp-diagnostics');
 
 const camera = { stream_path: 'camera_example', rtsp_main_url: 'rtsp://mediamtx:8554/cam1_main', brand: 'fake' };
 const secrets = { source: (url, record) => {

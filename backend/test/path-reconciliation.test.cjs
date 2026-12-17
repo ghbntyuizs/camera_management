@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { planPathChanges } = require('../dist/path-reconciliation');
-const { CamerasService } = require('../dist/cameras.service');
+const { planPathChanges } = require('../dist/streams/path-reconciliation');
+const { CamerasService } = require('../dist/cameras/cameras.service');
 const { database } = require('../dist/database');
 
 const prefix = 'camera_' + 'a'.repeat(32);

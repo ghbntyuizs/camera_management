@@ -1,8 +1,8 @@
-import type { Camera } from './camera.entity';
-import type { ConnectionSecrets } from './connection';
-import type { MediaMTX } from './mediamtx';
-import { allowedRtspHost } from './rtsp-host';
-import { diagnoseRtsp } from './rtsp-diagnostics';
+import type { Camera } from '../cameras/camera.entity';
+import type { ConnectionSecrets } from '../cameras/connection';
+import type { MediaMTX } from '../streams/mediamtx';
+import { allowedRtspHost } from '../diagnostics/rtsp-host';
+import { diagnoseRtsp } from '../diagnostics/rtsp-diagnostics';
 
 export function healthProbeMode(value = process.env.HEALTH_PROBE_MODE ?? 'direct') {
   if (value === 'direct' || value === 'mediamtx') return value;

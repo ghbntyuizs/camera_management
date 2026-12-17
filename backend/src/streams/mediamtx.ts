@@ -2,11 +2,11 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Camera } from './camera.entity';
-import type { ConnectionSecrets } from './connection';
+import type { Camera } from '../cameras/camera.entity';
+import type { ConnectionSecrets } from '../cameras/connection';
 import { matchesPath, type ConfiguredPath, type PathChange, type PathConfig } from './path-reconciliation';
-import { supportsWebRtcVideo } from './rtsp-sdp';
-import type { MediaProbe } from './rtsp-diagnostics';
+import { supportsWebRtcVideo } from '../diagnostics/rtsp-sdp';
+import type { MediaProbe } from '../diagnostics/rtsp-diagnostics';
 
 const api = new URL(process.env.MEDIAMTX_API_URL ?? 'http://127.0.0.1:9997');
 const hls = (process.env.PUBLIC_HLS_URL ?? 'http://127.0.0.1:8888').replace(/\/$/, '');

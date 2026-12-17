@@ -7,14 +7,14 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { ApiOperation, ApiParam, ApiTags, DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { setTimeout } from 'node:timers/promises';
-import { CreateCameraInput, EnabledInput, EventsQuery, TestConnectionInput, UpdateCameraInput } from './camera.dto';
-import { CamerasService } from './cameras.service';
+import { CreateCameraInput, EnabledInput, EventsQuery, TestConnectionInput, UpdateCameraInput } from './cameras/camera.dto';
+import { CamerasService } from './cameras/cameras.service';
 import { database } from './database';
-import { ApiErrorFilter, validationException } from './api-errors';
-import { CameraEncryptionError } from './connection';
-import { DemoAccessGuard } from './demo-access.guard';
-import { RealtimeGateway } from './realtime.gateway';
-import { LocationsController, LocationsService } from './locations';
+import { ApiErrorFilter, validationException } from './common/api-error.filter';
+import { CameraEncryptionError } from './cameras/connection';
+import { DemoAccessGuard } from './common/demo-access.guard';
+import { RealtimeGateway } from './realtime/realtime.gateway';
+import { LocationsController, LocationsService } from './locations/locations.service';
 
 @ApiTags('Camera')
 @Controller('cameras')

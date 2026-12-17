@@ -1,11 +1,11 @@
 import { Logger } from '@nestjs/common';
-import { Camera } from './camera.entity';
-import { addCameraEvent } from './camera-events';
+import { Camera } from '../cameras/camera.entity';
+import { addCameraEvent } from '../events/camera-events';
 import { assessHealth, CameraStatus, needsHealthCheck, type HealthState } from './camera-health-state';
-import { database } from './database';
-import type { MediaMTX } from './mediamtx';
-import type { CameraStatusNotice } from './realtime.gateway';
-import type { ConnectionSecrets } from './connection';
+import { database } from '../database';
+import type { MediaMTX } from '../streams/mediamtx';
+import type { CameraStatusNotice } from '../realtime/realtime.gateway';
+import type { ConnectionSecrets } from '../cameras/connection';
 import { healthProbeMode, probeCameraHealth } from './camera-health-probe';
 
 const seenWriteInterval = 300000;

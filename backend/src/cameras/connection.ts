@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import { domainToASCII } from 'node:url';
 import type { ConnectionInput } from './camera.dto';
 import { Brand, type Camera } from './camera.entity';
-import { allowedRtspHost } from './rtsp-host';
+import { allowedRtspHost } from '../diagnostics/rtsp-host';
 
 type StoredConnection = Pick<Camera, 'rtsp_main_url' | 'rtsp_sub_url' | 'username' | 'password_encrypted'>;
 

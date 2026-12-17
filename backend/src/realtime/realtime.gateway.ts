@@ -1,6 +1,6 @@
 import { WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type { Namespace } from 'socket.io';
-import type { CameraStatus } from './camera-health-state';
+import type { CameraStatus } from '../health/camera-health-state';
 
 export type CameraStatusNotice = { id: string; status: CameraStatus; last_seen_at: Date | null };
 

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { CameraStatus, assessHealth, needsHealthCheck } = require('../dist/camera-health-state');
+const { CameraStatus, assessHealth, needsHealthCheck } = require('../dist/health/camera-health-state');
 
 const initial = { status: CameraStatus.Connecting, failures: 0, retryStep: 0 };
 const observe = (state, success, now, started = now) => assessHealth(state, success, now, started, 20000, 30000);

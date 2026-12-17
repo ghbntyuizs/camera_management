@@ -6,15 +6,15 @@ import { QueryFailedError, type Repository } from 'typeorm';
 import { Brand, Camera } from './camera.entity';
 import type { CreateCameraInput, TestConnectionInput, UpdateCameraInput } from './camera.dto';
 import { ConnectionSecrets } from './connection';
-import { database } from './database';
-import { MediaMTX } from './mediamtx';
-import { planPathChanges } from './path-reconciliation';
-import { confirmRtsp, diagnoseRtsp } from './rtsp-diagnostics';
-import { CameraHealthChecker } from './camera-health';
-import { CameraStatus } from './camera-health-state';
-import { addCameraEvent, type CameraEventType } from './camera-events';
-import { RealtimeGateway } from './realtime.gateway';
-import { ensureCameraLocation } from './locations';
+import { database } from '../database';
+import { MediaMTX } from '../streams/mediamtx';
+import { planPathChanges } from '../streams/path-reconciliation';
+import { confirmRtsp, diagnoseRtsp } from '../diagnostics/rtsp-diagnostics';
+import { CameraHealthChecker } from '../health/camera-health';
+import { CameraStatus } from '../health/camera-health-state';
+import { addCameraEvent, type CameraEventType } from '../events/camera-events';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { ensureCameraLocation } from '../locations/locations.service';
 
 function present(camera: Camera, lastSeen = camera.last_seen_at) {
   const mask = (url: string | null) => {

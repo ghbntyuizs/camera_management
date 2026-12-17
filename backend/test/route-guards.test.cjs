@@ -7,7 +7,7 @@ const { ApplicationConfig, MetadataScanner, ModulesContainer } = require('@nestj
 const { PathsExplorer } = require('@nestjs/core/router/paths-explorer');
 const { RoutePathFactory } = require('@nestjs/core/router/route-path-factory');
 const { createApp } = require('../dist/main');
-const { LocationsController } = require('../dist/locations');
+const { LocationsController } = require('../dist/locations/locations.service');
 
 function publicRoute(method, path) {
   // Swagger đăng ký trực tiếp giao diện, tài nguyên và hai bản đặc tả cạnh /api/docs.

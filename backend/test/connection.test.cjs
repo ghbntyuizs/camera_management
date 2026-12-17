@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { ConnectionSecrets } = require('../dist/connection');
+const { ConnectionSecrets } = require('../dist/cameras/connection');
 
 const input = {
   rtsp_main_url: 'rtsp://camera.local:554/main',

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { DataSource, SimpleConsoleLogger } from 'typeorm';
-import { Camera } from './camera.entity';
+import { Camera } from './cameras/camera.entity';
 import { CreateCameras1760000000000 } from './migrations/1760000000000-create-cameras';
 import { AddCameraStatusAndEvents1760000001000 } from './migrations/1760000001000-add-camera-status-and-events';
 import { PreserveDeletedCameraEvents1760000002000 } from './migrations/1760000002000-preserve-deleted-camera-events';

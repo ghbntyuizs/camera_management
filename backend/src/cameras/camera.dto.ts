@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf } from 'class-validator';
 import { Brand } from './camera.entity';
-import { eventMessages, type CameraEventType } from './camera-events';
+import { eventMessages, type CameraEventType } from '../events/camera-events';
 
 export class ConnectionInput {
   @ApiProperty({ example: 'rtsp://mediamtx:8554/cam1_main', description: 'URL RTSP của luồng nét' })

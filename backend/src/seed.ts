@@ -1,11 +1,11 @@
-import { Brand, Camera } from './camera.entity';
-import { CamerasService } from './cameras.service';
+import { Brand, Camera } from './cameras/camera.entity';
+import { CamerasService } from './cameras/cameras.service';
 import { database } from './database';
-import { CameraStatus } from './camera-health-state';
-import { addCameraEvent } from './camera-events';
-import { RealtimeGateway } from './realtime.gateway';
+import { CameraStatus } from './health/camera-health-state';
+import { addCameraEvent } from './events/camera-events';
+import { RealtimeGateway } from './realtime/realtime.gateway';
 import { In } from 'typeorm';
-import { ensureCameraLocation } from './locations';
+import { ensureCameraLocation } from './locations/locations.service';
 
 const targets = [
   { name: 'Công ty Dược', checkpoints: ['Cổng chính', 'Sảnh tiếp tân', 'Kho dược', 'Bãi xe', 'Lối xuất hàng'] },

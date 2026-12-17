@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { Controller, Get, HttpException, Module } = require('@nestjs/common');
 const { NestFactory } = require('@nestjs/core');
-const { ApiErrorFilter, validationException } = require('../dist/api-errors');
+const { ApiErrorFilter, validationException } = require('../dist/common/api-error.filter');
 
 test('Lỗi đầu vào dùng nhãn tiếng Việt và giữ tên trường chưa có nhãn', () => {
   const error = validationException([

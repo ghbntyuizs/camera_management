@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { analyzeSdp } = require('../dist/rtsp-sdp');
-const { classifyNetworkError, classifyRtspStatus } = require('../dist/rtsp-diagnostics');
-const { rtspAuthorization } = require('../dist/rtsp-auth');
-const { allowedRtspHost, blockedAddress } = require('../dist/rtsp-host');
+const { analyzeSdp } = require('../dist/diagnostics/rtsp-sdp');
+const { classifyNetworkError, classifyRtspStatus } = require('../dist/diagnostics/rtsp-diagnostics');
+const { rtspAuthorization } = require('../dist/diagnostics/rtsp-auth');
+const { allowedRtspHost, blockedAddress } = require('../dist/diagnostics/rtsp-host');
 
 test('classifies DNS, timeouts, refusal, RTSP statuses and credentials', () => {
   for (const [input, expected] of Object.entries({
@@ -55,7 +55,7 @@ test('blocks loopback variants, link-local and internal services but allows came
   }
 });
 test('uses a fresh MediaMTX video probe after a validated direct connection is refused', async () => {
-  const { confirmRtsp, diagnosis } = require('../dist/rtsp-diagnostics');
+  const { confirmRtsp, diagnosis } = require('../dist/diagnostics/rtsp-diagnostics');
   const direct = diagnosis('CONNECTION_REFUSED', { host: 'camera.test', port: 8554 });
   const positive = await confirmRtsp(direct, true, async requireVideo => {
     assert.equal(requireVideo, true);
@@ -70,7 +70,7 @@ test('uses a fresh MediaMTX video probe after a validated direct connection is r
 });
 
 test('does not bypass an unvalidated address or explicit authentication failure', async () => {
-  const { confirmRtsp, diagnosis } = require('../dist/rtsp-diagnostics');
+  const { confirmRtsp, diagnosis } = require('../dist/diagnostics/rtsp-diagnostics');
   const probe = async () => assert.fail('MediaMTX must not be contacted');
   const timeout = diagnosis('HOST_TIMEOUT', { host: 'camera.test', port: 8554 });
   const auth = diagnosis('AUTH_FAILED', timeout.detail);

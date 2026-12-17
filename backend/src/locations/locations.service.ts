@@ -6,9 +6,9 @@ import { ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsString, Length } from 'class-validator';
 import { QueryFailedError, type EntityManager } from 'typeorm';
-import { database } from './database';
-import { DemoAccessGuard } from './demo-access.guard';
-import { RealtimeGateway } from './realtime.gateway';
+import { database } from '../database';
+import { DemoAccessGuard } from '../common/demo-access.guard';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 export async function ensureCameraLocation(manager: EntityManager, target: string | null, checkpoint: string | null) {
   if (!target) return;

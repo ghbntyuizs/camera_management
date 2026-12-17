@@ -180,8 +180,8 @@ async function diagnostics() {
   await test('C Kiểm tra dự phòng qua MediaMTX bằng thông tin vừa nhập', () => {
     const script = `
       const assert = require('node:assert/strict');
-      const { confirmRtsp, diagnosis } = require('./dist/rtsp-diagnostics');
-      const { MediaMTX } = require('./dist/mediamtx');
+      const { confirmRtsp, diagnosis } = require('./dist/diagnostics/rtsp-diagnostics');
+      const { MediaMTX } = require('./dist/streams/mediamtx');
       const media = new MediaMTX();
       const direct = diagnosis('CONNECTION_REFUSED', { host: 'fixture-auth', port: 8554 });
       (async () => {
