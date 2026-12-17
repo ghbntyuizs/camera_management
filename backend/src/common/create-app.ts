@@ -1,5 +1,6 @@
 import { ConsoleLogger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from '../app.module';
 import { ApiErrorFilter, validationException } from './api-error.filter';
@@ -19,10 +20,11 @@ class CameraLogger extends ConsoleLogger {
 }
 
 export async function createApp() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     abortOnError: false,
     logger: new CameraLogger({ logLevels: ['log', 'warn', 'error'] }),
   });
+  app.set('trust proxy', 1);
   app.useGlobalFilters(new ApiErrorFilter());
   app.useGlobalPipes(new ValidationPipe({
     transform: true,

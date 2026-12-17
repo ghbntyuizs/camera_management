@@ -10,6 +10,7 @@ const { createApp } = require('../dist/common/create-app');
 const { LocationsController } = require('../dist/locations/locations.controller');
 
 function publicRoute(method, path) {
+  if (method === 'POST' && path === '/auth/login') return true;
   // Swagger đăng ký trực tiếp giao diện, tài nguyên và hai bản đặc tả cạnh /api/docs.
   return method === 'GET' && (
     path === '/health' ||
