@@ -1,6 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { QueryFailedError, type EntityManager } from 'typeorm';
-import { database } from '../database';
+import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 export async function ensureCameraLocation(manager: EntityManager, target: string | null, checkpoint: string | null) {
@@ -15,10 +14,10 @@ export async function ensureCameraLocation(manager: EntityManager, target: strin
 
 @Injectable()
 export class LocationsService {
-  constructor(private readonly realtime: RealtimeGateway) {}
+  constructor(private readonly dataSource: DataSource, private readonly realtime: RealtimeGateway) {}
 
   list() {
-    return database.query(`
+    return this.dataSource.query(`
       SELECT t.id, t.name,
         (SELECT count(*)::int FROM cameras c WHERE c.location_group = t.name) AS "cameraCount",
         COALESCE((
@@ -33,7 +32,7 @@ export class LocationsService {
 
   private async write<T>(operation: (manager: EntityManager) => Promise<T>, duplicate: string, inUse: string) {
     try {
-      const result = await database.transaction(async manager => {
+      const result = await this.dataSource.transaction(async manager => {
         // Serialize with camera metadata writes and seed so linked names change atomically.
         await manager.query('SELECT pg_advisory_xact_lock(83710, 2)');
         return operation(manager);

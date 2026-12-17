@@ -1,8 +1,9 @@
-import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { DataSource, type Repository } from 'typeorm';
+import { CAMERA_REPOSITORY } from '../cameras/camera.repository';
 import { Camera } from '../cameras/camera.entity';
 import { addCameraEvent } from '../events/camera-events';
 import { assessHealth, CameraStatus, needsHealthCheck, type HealthState } from './camera-health-state';
-import { database } from '../database';
 import { MediaMTX } from '../streams/mediamtx';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ConnectionSecrets } from '../cameras/connection';
@@ -31,6 +32,8 @@ export class CameraHealthChecker implements OnModuleDestroy {
   private nextDispatch = 0;
 
   constructor(
+    private readonly dataSource: DataSource,
+    @Inject(CAMERA_REPOSITORY) private readonly repository: Repository<Camera>,
     private readonly media: MediaMTX,
     private readonly secrets: ConnectionSecrets,
     private readonly realtime: RealtimeGateway,
@@ -38,7 +41,7 @@ export class CameraHealthChecker implements OnModuleDestroy {
 
   async start() {
     if (this.timer) return;
-    await database.query(`
+    await this.dataSource.query(`
       UPDATE cameras
       SET status = CASE WHEN enabled THEN 'connecting'::cameras_status_enum ELSE 'unknown'::cameras_status_enum END,
           last_status_change_at = now()
@@ -66,7 +69,7 @@ export class CameraHealthChecker implements OnModuleDestroy {
 
   private async cleanEvents() {
     try {
-      await database.query('DELETE FROM camera_events WHERE created_at < $1', [new Date(Date.now() - this.retention)]);
+      await this.dataSource.query('DELETE FROM camera_events WHERE created_at < $1', [new Date(Date.now() - this.retention)]);
     } catch {
       this.logger.warn('Không thể dọn sự kiện camera đã hết hạn.');
     }
@@ -98,7 +101,7 @@ export class CameraHealthChecker implements OnModuleDestroy {
   }
 
   private async refreshJobs(now: number) {
-    const cameras = await database.getRepository(Camera).findBy({ enabled: true });
+    const cameras = await this.repository.findBy({ enabled: true });
     const enabled = new Set(cameras.map(camera => camera.id));
     for (const id of this.jobs.keys()) if (!enabled.has(id)) this.jobs.delete(id);
     for (const camera of cameras) {
@@ -125,7 +128,7 @@ export class CameraHealthChecker implements OnModuleDestroy {
       const lastSaved = job.camera.last_seen_at?.getTime() ?? 0;
       const writeSeen = success && now - lastSaved >= seenWriteInterval;
       if (result.event || writeSeen) {
-        const updated = await database.transaction(async transaction => {
+        const updated = await this.dataSource.transaction(async transaction => {
           const repository = transaction.getRepository(Camera);
           const camera = await repository.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
           if (!camera?.enabled || camera.updated_at.getTime() !== job.camera.updated_at.getTime() || camera.status !== job.state.status) return null;

@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { database } from '../database';
+import { DataSource } from 'typeorm';
 import type { CameraEventType } from './camera-events';
 
 @Injectable()
 export class EventsService {
+  constructor(private readonly dataSource: DataSource) {}
+
   async summary() {
-    const [summary] = await database.query(`
+    const [summary] = await this.dataSource.query(`
       SELECT count(*)::int AS total,
         count(*) FILTER (WHERE enabled AND status = 'online')::int AS online,
         count(*) FILTER (WHERE enabled AND status = 'offline')::int AS offline,
@@ -20,7 +22,7 @@ export class EventsService {
   async events(cameraId: string | undefined, type: CameraEventType | undefined, page: number, pageSize: number) {
     const filter = 'WHERE ($1::uuid IS NULL OR camera_id = $1 OR deleted_camera_id = $1) AND ($2::text IS NULL OR type = $2)';
     const params = [cameraId ?? null, type ?? null];
-    return database.transaction('REPEATABLE READ', async transaction => {
+    return this.dataSource.transaction('REPEATABLE READ', async transaction => {
       const [{ total }] = await transaction.query('SELECT count(*)::int AS total FROM camera_events ' + filter, params);
       const items = await transaction.query(`
         SELECT id, coalesce(camera_id, deleted_camera_id) AS camera_id, type, message, created_at

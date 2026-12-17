@@ -1,8 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { randomUUID } from 'node:crypto';
-import { QueryFailedError, type Repository } from 'typeorm';
-import { database } from '../database';
+import { DataSource, QueryFailedError, type Repository } from 'typeorm';
 import { addCameraEvent } from '../events/camera-events';
 import { CameraHealthChecker } from '../health/camera-health';
 import { CameraStatus } from '../health/camera-health-state';
@@ -11,6 +10,7 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { MediaMTX } from '../streams/mediamtx';
 import { Brand, Camera } from './camera.entity';
 import type { CreateCameraInput, UpdateCameraInput } from './camera.dto';
+import { CAMERA_REPOSITORY } from './camera.repository';
 import { withCameraWriteLock } from './camera-write-lock';
 import { ConnectionSecrets } from './connection';
 
@@ -43,9 +43,10 @@ function present(camera: Camera, lastSeen = camera.last_seen_at) {
 @Injectable()
 export class CamerasService {
   private readonly logger = new Logger(CamerasService.name);
-  private readonly repository = database.getRepository(Camera);
 
   constructor(
+    private readonly dataSource: DataSource,
+    @Inject(CAMERA_REPOSITORY) private readonly repository: Repository<Camera>,
     private readonly realtime: RealtimeGateway,
     private readonly secrets: ConnectionSecrets,
     private readonly media: MediaMTX,
@@ -81,7 +82,7 @@ export class CamerasService {
     if (input.checkpoint && !input.location_group) {
       throw new BadRequestException({ code: 'TARGET_REQUIRED', safeMessage: 'Chọn mục tiêu trước khi nhập checkpoint.' });
     }
-    const result = await withCameraWriteLock(database, async repository => {
+    const result = await withCameraWriteLock(this.dataSource, async repository => {
       await this.requireUniqueName(repository, input.name);
       const id = randomUUID();
       const camera = repository.create({
@@ -115,7 +116,7 @@ export class CamerasService {
   }
 
   async update(id: string, input: UpdateCameraInput) {
-    const { result, changed, statusChanged } = await withCameraWriteLock(database, async repository => {
+    const { result, changed, statusChanged } = await withCameraWriteLock(this.dataSource, async repository => {
       const previous = await this.find(id, repository, true);
       const target = input.location_group === undefined ? previous.location_group : input.location_group || null;
       if (input.checkpoint && !target) {
@@ -177,7 +178,7 @@ export class CamerasService {
   }
 
   async remove(id: string) {
-    await withCameraWriteLock(database, async repository => {
+    await withCameraWriteLock(this.dataSource, async repository => {
       const camera = await this.find(id, repository, true);
       await this.applyChange(async () => {
         await this.media.sync(camera, this.secrets, false);

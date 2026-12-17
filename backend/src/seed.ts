@@ -14,7 +14,7 @@ const targets = [
 ];
 
 async function seed() {
-  const service = new PathSyncService(new MediaMTX(), new ConnectionSecrets());
+  const service = new PathSyncService(database, new MediaMTX(), new ConnectionSecrets());
   await database.initialize();
   try {
     const source = new URL(process.env.FAKE_RTSP_BASE_URL ?? 'rtsp://mediamtx:8554/');

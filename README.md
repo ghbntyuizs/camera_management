@@ -227,6 +227,22 @@ Mở **Nhật ký sự kiện** ở thanh điều hướng để lọc sự ki�
 
 ## Chạy test
 
+Backend được tổ chức theo trách nhiệm trong `backend/src/`.
+
+```text
+main.ts       Khởi động ứng dụng và các tác vụ nền
+app.module.ts Đăng ký controller, provider và kết nối dữ liệu
+common/       Cấu hình ứng dụng, thông báo lỗi và guard
+cameras/      CRUD, dữ liệu camera và thông tin kết nối đã mã hóa
+streams/      MediaMTX và đồng bộ cấu hình luồng
+health/       Kiểm tra nền, trạng thái camera và tình trạng hệ thống
+events/       Nhật ký sự kiện và số liệu tổng quan
+locations/    Mục tiêu và checkpoint
+diagnostics/  Kiểm tra kết nối RTSP
+realtime/     Gửi thay đổi trạng thái qua Socket.IO
+migrations/   Các bước cập nhật cấu trúc PostgreSQL
+```
+
 Dùng Node.js 24 và npm từ thư mục gốc dự án.
 
 ```sh

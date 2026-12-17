@@ -4,7 +4,6 @@ const { planPathChanges } = require('../dist/streams/path-reconciliation');
 const { PathSyncService } = require('../dist/streams/path-sync.service');
 const { MediaMTX } = require('../dist/streams/mediamtx');
 const { ConnectionSecrets } = require('../dist/cameras/connection');
-const { database } = require('../dist/database');
 
 const prefix = 'camera_' + 'a'.repeat(32);
 const main = prefix + '_main';
@@ -44,15 +43,17 @@ test('treats redacted RTSP credentials as equal only when the visible settings m
 });
 
 test('reads one paginated snapshot and makes no individual reads or writes when in sync', async mockContext => {
-  mockContext.mock.method(database, 'transaction', async operation => operation({
-    query: async () => {},
-    getRepository: () => ({ findBy: async () => [{
-      stream_path: prefix,
-      rtsp_main_url: config.source,
-      rtsp_sub_url: null,
-      username: null,
-    }] }),
-  }));
+  const source = {
+    transaction: async operation => operation({
+      query: async () => {},
+      getRepository: () => ({ findBy: async () => [{
+        stream_path: prefix,
+        rtsp_main_url: config.source,
+        rtsp_sub_url: null,
+        username: null,
+      }] }),
+    }),
+  };
   const fetchMock = mockContext.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url.pathname, '/v3/config/paths/list');
     assert.equal(options.method, 'GET');
@@ -62,7 +63,7 @@ test('reads one paginated snapshot and makes no individual reads or writes when 
   const oldKey = process.env.CAMERA_ENCRYPTION_KEY;
   process.env.CAMERA_ENCRYPTION_KEY = '01'.repeat(32);
   try {
-    await new PathSyncService(new MediaMTX(), new ConnectionSecrets()).reconcile();
+    await new PathSyncService(source, new MediaMTX(), new ConnectionSecrets()).reconcile();
   } finally {
     if (oldKey === undefined) delete process.env.CAMERA_ENCRYPTION_KEY;
     else process.env.CAMERA_ENCRYPTION_KEY = oldKey;

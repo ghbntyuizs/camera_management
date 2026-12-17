@@ -7,6 +7,7 @@ import { resilience } from './resilience.mjs';
 import { crud } from './crud.mjs';
 import { connectionForm } from './connection-form.mjs';
 import { targetsUi } from './targets-ui.mjs';
+import { apiContract } from './api-contract.mjs';
 import { encryption } from './encryption.mjs';
 import { video } from './video.mjs';
 import { statusTests } from './status.mjs';
@@ -28,8 +29,9 @@ const onlyGroupD = process.argv.includes('--group-d');
 const onlyGroupE = process.argv.includes('--group-e');
 const onlyGroupF = process.argv.includes('--group-f');
 const onlyTargetsUi = process.argv.includes('--targets-ui');
+const contract = process.argv.find(arg => arg.startsWith('--contract='))?.slice('--contract='.length);
 const measureHealth = process.argv.includes('--health-benchmark');
-const allGroups = !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE && !onlyGroupF && !onlyTargetsUi;
+const allGroups = !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE && !onlyGroupF && !onlyTargetsUi && !contract;
 const env = {
   ...process.env,
   CAMERA_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
@@ -337,6 +339,7 @@ try {
     return `${project} · cổng ${address.split(':').pop()} · 2 codec sẵn sàng`;
   });
   if (ready) {
+    if (contract) await test('Đối chiếu route và phản hồi API', () => apiContract({ base, docker, destination: contract }));
     if (measureHealth) await healthBenchmark({
       test, docker, api, until, env, signal: cancelled.signal,
       engine: async (...command) => {

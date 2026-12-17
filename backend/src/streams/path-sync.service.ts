@@ -1,9 +1,8 @@
 import { ConflictException, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import { DataSource, type Repository } from 'typeorm';
 import { Camera } from '../cameras/camera.entity';
 import { withCameraWriteLock } from '../cameras/camera-write-lock';
 import { ConnectionSecrets } from '../cameras/connection';
-import { database } from '../database';
 import { addCameraEvent } from '../events/camera-events';
 import { MediaMTX } from './mediamtx';
 import { planPathChanges } from './path-reconciliation';
@@ -14,10 +13,10 @@ export class PathSyncService implements OnModuleDestroy {
   private reconcileTimer?: NodeJS.Timeout;
   private reconciling = false;
 
-  constructor(private readonly media: MediaMTX, private readonly secrets: ConnectionSecrets) {}
+  constructor(private readonly dataSource: DataSource, private readonly media: MediaMTX, private readonly secrets: ConnectionSecrets) {}
 
   async reconcile(clearAbandonedProbes = false) {
-    const failure = await withCameraWriteLock(database, repository => this.reconcilePaths(repository, clearAbandonedProbes));
+    const failure = await withCameraWriteLock(this.dataSource, repository => this.reconcilePaths(repository, clearAbandonedProbes));
     if (failure) throw failure.error;
   }
 
@@ -39,7 +38,7 @@ export class PathSyncService implements OnModuleDestroy {
     if (this.reconciling) return;
     this.reconciling = true;
     try {
-      const failure = await database.transaction(async transaction => {
+      const failure = await this.dataSource.transaction(async transaction => {
         await transaction.query("SET LOCAL statement_timeout = '8s'");
         const [{ locked }] = await transaction.query('SELECT pg_try_advisory_xact_lock(83710, 2) AS locked');
         if (locked) return this.reconcilePaths(transaction.getRepository(Camera), false, AbortSignal.timeout(8000));
