@@ -73,9 +73,11 @@ export async function startBrowser(base, until, route = '#/') {
     await until(() => socket.readyState === WebSocket.OPEN, 'DevTools WebSocket', 5000);
     let sequence = 0;
     const pending = new Map();
+    const observers = new Set();
     socket.onmessage = ({ data }) => {
       const msg = JSON.parse(data);
       pending.get(msg.id)?.(msg);
+      if (msg.method) for (const observer of observers) observer(msg.method, msg.params);
     };
     function call(method, params) {
       return new Promise((resolve, reject) => {
@@ -105,7 +107,11 @@ export async function startBrowser(base, until, route = '#/') {
       return { mode, time: video?.videoWidth && video.readyState >= 2 ? video.currentTime : null };
     })`);
     return {
-      close, read, navigate,
+      close, read, navigate, call,
+      observe(listener) {
+        observers.add(listener);
+        return () => observers.delete(listener);
+      },
       screenshot: async () => Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
       async moving(interval = 350) {
         const before = await sample().catch(() => []);

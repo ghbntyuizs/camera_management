@@ -17,7 +17,7 @@ Frontend chuyển về `#/login` khi bị từ chối phiên, lưu route nội b
 - `node frontend/test/auth-docker.mjs` trên Docker cô lập xác nhận đăng nhập và phát WebRTC thật. Đăng xuất để lại 0 reader trên path do hệ thống quản lý. Thu hồi phiên bằng SQL rồi kiểm tra cùng tab, giao diện hiện thông báo hết phiên sau 12.415 ms và đứng ở trang đăng nhập. nginx trả đúng ba header bảo vệ, 429 JSON và `Retry-After: 6` khi vượt giới hạn.
 - Bộ thử Docker gắn bản Vite đã dựng vào nginx để kiểm tra cấu hình thật. Lượt dựng frontend bên trong Docker chạm thời hạn chờ ở bước build image, nên chưa xác nhận đường dựng image đó trong lượt này.
 - Chromium kiểm tra gửi bằng Enter, focus về ô mật khẩu khi sai, nhãn ô, hộp lỗi có `role=alert`, và menu bằng Enter, mũi tên, Esc. Đã kiểm tra ngữ nghĩa hỗ trợ đọc màn hình qua DOM. Chưa chạy phần mềm đọc màn hình để xác nhận giọng đọc thực tế.
-- Viewer trên dữ liệu mô phỏng không có trường RTSP hoặc tên đăng nhập camera vẫn mở được Danh sách rút gọn. Chưa thể nghiệm thu việc lọc payload Network và tín hiệu `unauthorized` từ socket trên backend thật. Workspace hiện có backend L2, phần bắt buộc xác thực và lọc trường của L3–L4 chưa xuất hiện trong mã nguồn. Việc ẩn giao diện chỉ là xử lý phía frontend.
+- Viewer trên dữ liệu mô phỏng không có trường RTSP hoặc tên đăng nhập camera vẫn mở được Danh sách rút gọn. Kiểm tra trên backend thật sau L4 được ghi bên dưới.
 
 ### Tương phản chữ
 
@@ -42,3 +42,10 @@ Frontend chuyển về `#/login` khi bị từ chối phiên, lưu route nội b
 - `test/auth.test.mjs`, `test/auth-browser.mjs`, `test/auth-docker.mjs`, `L5-report.md`.
 
 Bổ sung ma trận giao diện L5. Chỉ admin thấy nút Xóa camera, mục tiêu và checkpoint. Operator giữ Thêm, Sửa, Bật/Tắt và Kiểm tra kết nối camera, cùng Thêm và Sửa mục tiêu, checkpoint.
+
+## Kiểm tra lại sau L4 qua nginx và Chromium
+
+- `npm --prefix frontend test` đạt 10/10, `npm --prefix frontend run build` đạt. `node frontend/test/auth-docker.mjs` chạy với PostgreSQL, MediaMTX, nginx và backend L3–L4 thật trong project Docker cô lập.
+- Chromium DevTools Protocol đọc trực tiếp body các phản hồi 200 của danh sách, chi tiết và stream-info khi đăng nhập viewer. Camera thử có thiết lập cả RTSP và tài khoản nguồn. Các phản hồi không có `rtsp_main_url`, `rtsp_sub_url`, `username`, `stream_path` hay chuỗi URL RTSP.
+- Thu hồi đúng một phiên viewer trong PostgreSQL. Network nhận lỗi Socket.IO `unauthorized` sau 2.380 ms, trước mọi HTTP 401 từ API. UI về `#/login` với thông báo hết phiên sau 2.411 ms và vẫn ở trang đó sau khi quan sát thêm 1,5 giây.
+- Lượt đầu chưa thấy lỗi socket vì trình xử lý disconnect gọi API ngay. Frontend nhận 401 và tháo socket trước khi socket có thể kết nối lại. Bản sửa bỏ tải tức thời khi disconnect, vẫn đồng bộ khi connect hoặc theo chu kỳ. Sau sửa, cả đường phát WebRTC, đăng xuất còn 0 reader và giới hạn đăng nhập nginx đều đạt trong cùng lượt.

@@ -5,13 +5,11 @@ import { join, extname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { mkdtemp } from 'node:fs/promises';
+import { startBrowser } from '../../scripts/test/browser.mjs';
 
 const output = process.argv[2] ?? await mkdtemp(join(tmpdir(), 'camera-l5-'));
 const baseline = process.argv[3];
 await mkdir(output, { recursive: true });
-const helper = await readFile(new URL('../../scripts/test/browser.mjs', import.meta.url), 'utf8');
-const { startBrowser } = await import('data:text/javascript;base64,' +
-  Buffer.from(helper.replace('close, read, navigate,', 'close, read, navigate, call,')).toString('base64'));
 async function until(condition, label, timeout = 5000) {
   const start = Date.now();
   while (Date.now() - start < timeout) {

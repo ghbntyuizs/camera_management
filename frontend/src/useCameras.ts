@@ -80,7 +80,8 @@ export function useCameras() {
     socket.on('connect_error', error => {
       if (error.message === 'unauthorized' && !lifetime.signal.aborted) expireSession();
     });
-    for (const event of ['connect', 'disconnect', 'camera:status', 'camera:added', 'camera:updated', 'camera:deleted', 'locations:changed']) {
+    // Đợi bắt tay lại để socket bị thu hồi báo unauthorized trước một lần gọi API do chính việc ngắt socket.
+    for (const event of ['connect', 'camera:status', 'camera:added', 'camera:updated', 'camera:deleted', 'locations:changed']) {
       socket.on(event, load);
     }
     refresh.current = load;

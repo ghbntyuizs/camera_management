@@ -60,6 +60,7 @@ try {
   docker(['up', '-d', '--build', '--wait', '--wait-timeout', '100', 'frontend', 'fake-cameras']);
   docker(['exec','-T','backend','npm','run','seed']);
   docker(['exec','-T','backend','npm','run','user:create','--','--username','l5-operator','--role','operator'], secret + '\n');
+  docker(['exec','-T','backend','npm','run','user:create','--','--username','l5-viewer','--role','viewer'], secret + '\n');
   console.log('Docker cô lập đã khởi động và seed.');
   const response = await fetch(base);
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
@@ -70,10 +71,10 @@ try {
   const read = expression => browser.read(expression).catch(() => false);
   const logout = () => read(`document.querySelector('[data-testid="auth-user-menu"]').click();
     document.querySelector('[data-testid="auth-user-menu"]').ariaExpanded`);
-  async function login() {
+  async function login(username = 'l5-operator') {
     await until(() => read('location.hash === "#/login" && !!document.getElementById("login-username")'), 'Chưa chuyển về đăng nhập');
     assert(await read(`(() => {
-      for (const [id,value] of Object.entries(${JSON.stringify({'login-username':'l5-operator','login-password':secret})})) {
+      for (const [id,value] of Object.entries(${JSON.stringify({'login-username':username,'login-password':secret})})) {
         const input=document.getElementById(id);
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);
         input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -84,6 +85,11 @@ try {
   await login();
   await until(() => read('location.hash === "#/" && !!document.querySelector(".camera-grid")'), 'Lưới không mở sau đăng nhập', 55000);
   await until(async () => (await browser.moving()).webrtc > 0, 'Chưa có hình WebRTC', 50000);
+  const fixtureId = await read(`fetch('/api/cameras', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Camera dữ liệu thử L5', enabled: false,
+      rtsp_main_url: 'rtsp://example.invalid/live', rtsp_sub_url: 'rtsp://example.invalid/sub', username: 'camera-fixture-account' })
+  }).then(async response => response.ok ? (await response.json()).id : null)`);
+  assert(fixtureId, 'Không tạo được camera thử có tài khoản nguồn');
   const active = async () => (await (await fetch(control + '/v3/paths/list?itemsPerPage=100')).json()).items
     .filter(path => path.name.startsWith('camera_')).reduce((count, path) => count + path.readers.length, 0);
   assert(await active() > 0);
@@ -94,15 +100,69 @@ try {
   await until(async () => await active() === 0, 'MediaMTX còn reader sau đăng xuất', 30000);
   console.log('Đăng nhập có hình WebRTC, đăng xuất còn 0 reader.');
 
-  await browser.navigate('#/events');
-  await login();
-  await until(() => read('location.hash === "#/events" && !!document.querySelector("[data-testid=auth-user-menu]")'), 'Chưa quay đúng route Sự kiện');
-  docker(['exec','-T','postgres','psql','-XAt','-v','ON_ERROR_STOP=1','-U','camera','-d','camera','-c',
-    "UPDATE sessions SET revoked_at=now() WHERE revoked_at IS NULL"]);
+  await browser.navigate('#/manage');
+  const tracked = new Map();
+  const bodies = new Map();
+  let connectedAt, unauthorizedAt, api401At;
+  function socketPacket(packet) {
+    if (packet.includes('40/realtime,')) connectedAt ??= Date.now();
+    if (packet.includes('44/realtime,{"message":"unauthorized"}')) unauthorizedAt ??= Date.now();
+  }
+  await browser.call('Network.enable');
+  const unobserve = browser.observe((method, params) => {
+    if (method === 'Network.webSocketFrameReceived') socketPacket(params.response.payloadData);
+    if (method === 'Network.responseReceived') {
+      const url = new URL(params.response.url);
+      if (url.origin !== base) return;
+      if (params.response.status === 401 && url.pathname.startsWith('/api/')) api401At ??= Date.now();
+      if (params.response.status === 200 && (/^\/api\/cameras(?:\/|$)/u.test(url.pathname) || url.pathname === '/socket.io/')) {
+        tracked.set(params.requestId, url.pathname);
+      }
+    }
+    if (method !== 'Network.loadingFinished' || !tracked.has(params.requestId)) return;
+    const path = tracked.get(params.requestId);
+    tracked.delete(params.requestId);
+    void browser.call('Network.getResponseBody', { requestId: params.requestId }).then(result => {
+      const body = result.base64Encoded ? Buffer.from(result.body, 'base64').toString() : result.body;
+      if (path === '/socket.io/') socketPacket(body);
+      else bodies.set(path, JSON.parse(body));
+    }).catch(() => {});
+  });
+  await login('l5-viewer');
+  await until(() => read('location.hash === "#/manage" && !!document.querySelector(".camera-table")'), 'Chưa mở Danh sách viewer');
+  assert(await read('!document.querySelector(".camera-toggle,.danger-icon") && !document.querySelector(\'a[href="#/targets"]\')'));
+  const detail = '/api/cameras/' + fixtureId;
+  const seedId = bodies.get('/api/cameras')?.find(camera => camera.enabled)?.id
+    ?? await read('fetch("/api/cameras").then(response => response.json()).then(rows => rows.find(row => row.enabled).id)');
+  assert(seedId);
+  const stream = '/api/cameras/' + seedId + '/stream-info';
+  await read(`Promise.all([${JSON.stringify(detail)}, ${JSON.stringify(stream)}].map(path => fetch(path).then(res => res.json()))).then(() => true)`);
+  await until(() => connectedAt && ['/api/cameras', detail, stream].every(path => bodies.has(path)), 'Thiếu dữ liệu Network hoặc bắt tay socket viewer');
+  const forbidden = new Set(['rtsp_main_url', 'rtsp_sub_url', 'username', 'stream_path']);
+  function safe(value) {
+    if (typeof value === 'string') return !value.includes('rtsp://') && !value.includes('camera-fixture-account');
+    return !value || typeof value !== 'object'
+      || Object.entries(value).every(([key, entry]) => !forbidden.has(key) && safe(entry));
+  }
+  assert(bodies.get('/api/cameras').some(camera => camera.id === fixtureId));
+  for (const path of ['/api/cameras', detail, stream]) assert(safe(bodies.get(path)), 'Viewer nhận dữ liệu bị ẩn trong Network');
+  console.log('DevTools Network viewer: danh sách, chi tiết, stream-info đều không có RTSP, username camera hoặc stream_path.');
+
   const revoked = Date.now();
+  const updated = docker(['exec','-T','postgres','psql','-XAt','-v','ON_ERROR_STOP=1','-U','camera','-d','camera','-c',
+    "UPDATE sessions SET revoked_at=now() WHERE revoked_at IS NULL AND user_id=(SELECT id FROM users WHERE username='l5-viewer')"]);
+  assert.equal(updated, 'UPDATE 1');
+  await until(() => unauthorizedAt, 'Network chưa nhận socket unauthorized', 12000);
   await until(() => read('location.hash === "#/login" && document.querySelector("[data-testid=login-notice]")?.textContent.includes("đã hết hạn")'),
     'Chưa báo hết phiên sau 20 giây', 20000);
-  console.log('Thu hồi phiên trong DB: UI báo hết phiên sau ' + (Date.now() - revoked) + ' ms.');
+  assert(!api401At || unauthorizedAt < api401At, 'UI nhận HTTP 401 trước tín hiệu socket');
+  const redirected = Date.now() - revoked;
+  assert(redirected <= 20000);
+  await delay(1500);
+  assert(await read('location.hash === "#/login" && !!document.querySelector("[data-testid=login-notice]")'));
+  unobserve();
+  console.log('Thu hồi phiên viewer: socket unauthorized sau ' + (unauthorizedAt - revoked) +
+    ' ms, UI báo hết phiên sau ' + redirected + ' ms và giữ trang đăng nhập.');
 
   const attempts = await Promise.all(Array.from({ length: 9 }, () => fetch(base + '/api/auth/login', {
     method: 'POST', headers: { 'content-type': 'application/json' },
