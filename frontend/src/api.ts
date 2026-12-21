@@ -1,3 +1,5 @@
+import { retrySeconds, type Role } from './auth-helpers';
+
 export type Brand = 'tapo' | 'hikvision' | 'dahua' | 'imou' | 'other' | 'fake';
 export type CameraStatus = 'unknown' | 'connecting' | 'online' | 'offline';
 export type CameraSummary = Record<CameraStatus | 'disabled' | 'total', number>;
@@ -20,9 +22,9 @@ export interface Camera {
   enabled: boolean;
   has_sub_stream: boolean;
   brand: Brand;
-  rtsp_main_url: string;
-  rtsp_sub_url: string | null;
-  username: string | null;
+  rtsp_main_url?: string;
+  rtsp_sub_url?: string | null;
+  username?: string | null;
   sort_order: number;
   status: CameraStatus;
   last_seen_at: string | null;
@@ -74,7 +76,14 @@ export interface StreamInfo {
   sub: Stream;
 }
 
-export class ApiRequestError extends Error {}
+export const sessionExpiredEvent = 'camera-session-expired';
+export const expireSession = () => window.dispatchEvent(new Event(sessionExpiredEvent));
+
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly retryAfter = 0) {
+    super(message);
+  }
+}
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch('/api' + path, {
@@ -82,13 +91,32 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
   });
   if (!response.ok) {
+    if (response.status === 401 && path !== '/auth/login' && !options.signal?.aborted) expireSession();
     const body = await response.json().catch(() => null);
+    const code = typeof body?.code === 'string' ? body.code : undefined;
     throw new ApiRequestError(typeof body?.message === 'string' && typeof body?.code === 'string'
-      ? body.message : 'Không thể hoàn tất yêu cầu.');
+      ? body.message : 'Không thể hoàn tất yêu cầu.', response.status, code,
+      response.status === 429 ? retrySeconds(response.headers.get('Retry-After')) : 0);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
+
+export type AuthUser = { id: string; username: string; display_name: string; role: Role; must_change_password: boolean };
+type AuthSession = { user: AuthUser; expires_at: string };
+function authPost<T>(route: string, body?: object) {
+  return request<T>('/auth/' + route, {
+    method: 'POST',
+    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+}
+export const authApi = {
+  me: (signal: AbortSignal) => request<AuthSession>('/auth/me', { signal, cache: 'no-store' }),
+  login: (username: string, password: string) => authPost<AuthSession>('login', { username, password }),
+  logout: () => authPost<void>('logout'),
+  changePassword: (current_password: string, new_password: string) =>
+    authPost<void>('change-password', { current_password, new_password }),
+};
 
 export function getCameras(signal: AbortSignal) {
   return request<Camera[]>('/cameras', { signal });

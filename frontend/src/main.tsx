@@ -12,6 +12,9 @@ import { EventLog } from './EventLog';
 import { lastSeenLabel, StatusLabel } from './CameraStatus';
 import { useCameras } from './useCameras';
 import { VideoPlayer } from './VideoPlayer';
+import { AuthProvider, useAuth } from './AuthProvider';
+import { AuthShell, ChangePasswordForm, LoginPage } from './AuthForms';
+import { UserMenu } from './UserMenu';
 import './style.css';
 
 type Columns = 1 | 2 | 3 | 4;
@@ -195,6 +198,8 @@ function CameraDetail({ camera, cameras, visible, now }: { camera: Camera; camer
 }
 
 function App() {
+  const { user } = useAuth();
+  const readOnly = user?.role === 'viewer';
   const { snapshot, error, toasts, reload } = useCameras();
   const cameras = snapshot?.cameras ?? [];
   const [now, setNow] = useState(Date.now);
@@ -213,6 +218,9 @@ function App() {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (readOnly && route === '#/targets') location.replace('#/');
+  }, [readOnly, route]);
 
   function chooseColumns(value: Columns) {
     setColumns(value);
@@ -221,7 +229,7 @@ function App() {
 
   const enabledCameras = cameras.filter(camera => camera.enabled);
   const management = route === '#/manage';
-  const locations = route === '#/targets';
+  const locations = !readOnly && route === '#/targets';
   const events = route === '#/events';
   const cameraId = cameraRoute(route);
   const targets = snapshot?.targets ?? [];
@@ -245,18 +253,19 @@ function App() {
           <nav aria-label="Điều hướng chính" className="primary-nav">
             <a className="nav-link" href="#/" aria-current={!management && !events && !locations ? 'page' : undefined}><Grid2X2 size={16} /> Giám sát</a>
             <a className="nav-link" href="#/manage" aria-current={management ? 'page' : undefined}><List size={16} /> Danh sách</a>
-            <a className="nav-link" href="#/targets" aria-current={locations ? 'page' : undefined}><MapPin size={16} /> Mục tiêu</a>
+            {!readOnly && <a className="nav-link" href="#/targets" aria-current={locations ? 'page' : undefined}><MapPin size={16} /> Mục tiêu</a>}
             <a className="nav-link" href="#/events" aria-current={events ? 'page' : undefined}><History size={16} /> Nhật ký sự kiện</a>
           </nav>
+          <UserMenu />
         </div>
       </header>
       <main className="layout main">
-        {error && <div className="sync-message" role="status">Chưa đồng bộ được dữ liệu camera. Đang tự thử lại…
+        {error && <div className="sync-message" role="status">{error}
           <button className="control" onClick={reload}>Thử lại ngay</button></div>}
         {!snapshot ? <div className="empty-state" role="status">Đang tải camera…</div>
           : locations ? <LocationManagement targets={targets} onChange={reload} />
           : management ? <CameraManagement cameras={locatedCameras} catalog={targets}
-            summary={snapshot.summary} onChange={reload} filters={locationFilters} />
+            summary={snapshot.summary} onChange={reload} filters={locationFilters} readOnly={readOnly} />
           : events ? <EventLog cameras={cameras} revision={snapshot.revision} />
           : cameraId ? selected
             ? <CameraDetail key={selected.id} camera={selected}
@@ -291,4 +300,17 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+function AuthenticatedApp() {
+  const auth = useAuth();
+  if (auth.phase === 'loading') return <main className="auth-page"><div className="auth-loading" role="status">
+    {auth.unavailable ? <>Không kết nối được máy chủ. Vui lòng thử lại.
+      <button className="auth-submit" onClick={auth.check}>Thử lại</button></> : 'Đang kiểm tra phiên đăng nhập…'}
+  </div></main>;
+  if (auth.phase === 'anonymous') return <LoginPage />;
+  if (auth.user?.must_change_password) return <AuthShell title="Đổi mật khẩu" subtitle="Bạn cần đặt mật khẩu mới trước khi tiếp tục.">
+    <ChangePasswordForm forced />
+  </AuthShell>;
+  return <App key={auth.user?.id} />;
+}
+
+createRoot(document.getElementById('root')!).render(<AuthProvider><AuthenticatedApp /></AuthProvider>);

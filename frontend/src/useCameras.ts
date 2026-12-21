@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { getCameras, getCameraSummary, getTargets, type Camera, type CameraSummary, type Target } from './api';
+import { ApiRequestError, expireSession, getCameras, getCameraSummary, getTargets, type Camera, type CameraSummary, type Target } from './api';
 
 type Snapshot = { cameras: Camera[]; summary: CameraSummary; targets: Target[]; revision: number };
 type Toast = { id: number; message: string };
 
 export function useCameras() {
   const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string>();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const refresh = useRef(() => {});
 
@@ -58,12 +58,13 @@ export function useCameras() {
         if (lifetime.signal.aborted) return;
         statusToasts(cameras);
         setSnapshot({ cameras, summary, targets, revision: ++revision });
-        setError(false);
+        setError(undefined);
         delay = 1000;
         timer = window.setTimeout(load, 15000);
-      } catch {
+      } catch (error) {
         if (lifetime.signal.aborted) return;
-        setError(true);
+        setError(error instanceof ApiRequestError && error.status === 403
+          ? error.message : 'Chưa đồng bộ được dữ liệu camera. Đang tự thử lại…');
         timer = window.setTimeout(load, delay);
         delay = Math.min(delay * 2, 8000);
       } finally {
@@ -76,6 +77,9 @@ export function useCameras() {
     }
 
     const socket = io('/realtime', { reconnectionDelay: 1000, reconnectionDelayMax: 8000, timeout: 5000 });
+    socket.on('connect_error', error => {
+      if (error.message === 'unauthorized' && !lifetime.signal.aborted) expireSession();
+    });
     for (const event of ['connect', 'disconnect', 'camera:status', 'camera:added', 'camera:updated', 'camera:deleted', 'locations:changed']) {
       socket.on(event, load);
     }

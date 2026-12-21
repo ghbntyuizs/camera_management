@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test test/rtsp.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:auth-browser": "node test/auth-browser.mjs"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
     "hls.js": "^1.6.0",
     "lucide-react": "^0.577.0",
     "react": "^19.0.0",

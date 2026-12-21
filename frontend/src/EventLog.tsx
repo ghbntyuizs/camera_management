@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { eventLabels, getEvents, type Camera } from './api';
+import { ApiRequestError, eventLabels, getEvents, type Camera } from './api';
 
 export function EventLog({ cameras, revision }: { cameras: Camera[]; revision: number }) {
   const [camera, setCamera] = useState('');
   const [type, setType] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Awaited<ReturnType<typeof getEvents>>>();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string>();
   const names = new Map(cameras.map(camera => [camera.id, camera.name]));
   const removed = [...new Set(data?.items.map(event => event.camera_id).filter(id => !names.has(id)))];
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 50)));
@@ -19,9 +19,13 @@ export function EventLog({ cameras, revision }: { cameras: Camera[]; revision: n
         const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
         if (page > lastPage) setPage(lastPage);
         setData(result);
-        setError(false);
+        setError(undefined);
       })
-      .catch(() => { if (!controller.signal.aborted) setError(true); });
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(reason instanceof ApiRequestError && reason.status === 403
+          ? reason.message : 'Chưa tải được nhật ký. Đang tự thử lại…');
+      });
     return () => controller.abort();
   }, [camera, type, page, revision]);
 
@@ -51,7 +55,7 @@ export function EventLog({ cameras, revision }: { cameras: Camera[]; revision: n
         </label>
       </div>
     </div>
-    {error && <p className="sync-message" role="status">Chưa tải được nhật ký. Đang tự thử lại…</p>}
+    {error && <p className="sync-message" role="status">{error}</p>}
     <div className="table-surface">
       <table className="camera-table">
         <thead><tr><th scope="col">Thời gian</th><th scope="col">Camera</th><th scope="col">Loại</th><th scope="col">Nội dung</th></tr></thead>

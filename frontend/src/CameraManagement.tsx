@@ -153,8 +153,8 @@ function CameraForm({ camera, catalog, onClose, onSaved }: {
   </Modal>;
 }
 
-export function CameraManagement({ cameras, catalog, summary, onChange, filters }: {
-  cameras: Camera[]; catalog: Target[]; summary: CameraSummary; onChange: () => void; filters: ReactNode;
+export function CameraManagement({ cameras, catalog, summary, onChange, filters, readOnly = false }: {
+  cameras: Camera[]; catalog: Target[]; summary: CameraSummary; onChange: () => void; filters: ReactNode; readOnly?: boolean;
 }) {
   const [editor, setEditor] = useState<{ camera?: Camera }>();
   const [pendingDelete, setPendingDelete] = useState<Camera>();
@@ -189,8 +189,8 @@ export function CameraManagement({ cameras, catalog, summary, onChange, filters 
 
   return <>
     <div className="page-heading">
-      <div><h1>Quản lý camera</h1></div>
-      <button className="control action-primary" disabled={Boolean(busyId)} onClick={() => { setFeedback(undefined); setEditor({}); }}><Plus size={18} /> Thêm camera</button>
+      <div><h1>{readOnly ? 'Danh sách camera' : 'Quản lý camera'}</h1></div>
+      {!readOnly && <button className="control action-primary" disabled={Boolean(busyId)} onClick={() => { setFeedback(undefined); setEditor({}); }}><Plus size={18} /> Thêm camera</button>}
     </div>
     <dl className="camera-summary">
       <div><dt>Tổng số camera</dt><dd>{summary.total}</dd></div>
@@ -204,33 +204,33 @@ export function CameraManagement({ cameras, catalog, summary, onChange, filters 
     <div className="toolbar"><div className="filters">{filters}</div></div>
     <div className="table-surface">
       <table className="camera-table">
-        <thead><tr><th scope="col">Tên camera</th><th scope="col">Mục tiêu</th><th scope="col">Checkpoint</th><th scope="col">Hãng</th><th scope="col">Trạng thái</th><th scope="col">Bật / tắt</th><th scope="col">Thao tác</th></tr></thead>
+        <thead><tr><th scope="col">Tên camera</th><th scope="col">Mục tiêu</th><th scope="col">Checkpoint</th><th scope="col">Hãng</th><th scope="col">Trạng thái</th>{!readOnly && <th scope="col">Bật / tắt</th>}<th scope="col">{readOnly ? 'Xem' : 'Thao tác'}</th></tr></thead>
         <tbody>
           {cameras.map(camera => <tr key={camera.id}>
-            <th scope="row">{camera.name}{!camera.has_sub_stream && <small>{missingSub}</small>}</th>
+            <th scope="row">{camera.name}{!readOnly && !camera.has_sub_stream && <small>{missingSub}</small>}</th>
             <td>{camera.location_group || '—'}</td><td>{camera.checkpoint || '—'}</td><td>{brandNames[camera.brand]}</td>
             <td><StatusLabel camera={camera} /></td>
-            <td><button className="camera-toggle" role="switch" aria-checked={camera.enabled} aria-label={`Bật hoặc tắt ${camera.name}`}
-              disabled={Boolean(busyId)} onClick={() => void action(camera, 'toggle')}><i aria-hidden="true" />{camera.enabled ? 'Đang bật' : 'Đã tắt'}</button></td>
+            {!readOnly && <td><button className="camera-toggle" role="switch" aria-checked={camera.enabled} aria-label={`Bật hoặc tắt ${camera.name}`}
+              disabled={Boolean(busyId)} onClick={() => void action(camera, 'toggle')}><i aria-hidden="true" />{camera.enabled ? 'Đang bật' : 'Đã tắt'}</button></td>}
             <td><div className="row-actions">
               {camera.enabled
                 ? <a className="icon-action" title="Xem camera" aria-label={`Xem ${camera.name}`} href={'#/cameras/' + camera.id}><Video size={16} /></a>
                 : <button className="icon-action" title="Bật camera để xem" aria-label={`Xem ${camera.name}`} disabled><Video size={16} /></button>}
-              <button className="icon-action" title="Sửa camera" aria-label={`Sửa ${camera.name}`} disabled={Boolean(busyId)} onClick={() => setEditor({ camera })}><Pencil size={15} /></button>
+              {!readOnly && <><button className="icon-action" title="Sửa camera" aria-label={`Sửa ${camera.name}`} disabled={Boolean(busyId)} onClick={() => setEditor({ camera })}><Pencil size={15} /></button>
               <button className="icon-action" title="Kiểm tra kết nối" aria-label={`Kiểm tra kết nối ${camera.name}`} disabled={Boolean(busyId)} onClick={() => void action(camera, 'test')}><FlaskConical size={16} /></button>
-              <button className="icon-action danger-icon" title="Xóa camera" aria-label={`Xóa ${camera.name}`} disabled={Boolean(busyId)} onClick={() => { setFeedback(undefined); setPendingDelete(camera); }}><Trash2 size={16} /></button>
+              <button className="icon-action danger-icon" title="Xóa camera" aria-label={`Xóa ${camera.name}`} disabled={Boolean(busyId)} onClick={() => { setFeedback(undefined); setPendingDelete(camera); }}><Trash2 size={16} /></button></>}
             </div></td>
           </tr>)}
-          {!cameras.length && <tr><td colSpan={7}>Không có camera phù hợp.</td></tr>}
+          {!cameras.length && <tr><td colSpan={readOnly ? 6 : 7}>Không có camera phù hợp.</td></tr>}
         </tbody>
       </table>
     </div>
-    {editor && <CameraForm camera={editor.camera} catalog={catalog} onClose={() => setEditor(undefined)} onSaved={camera => {
+    {!readOnly && editor && <CameraForm camera={editor.camera} catalog={catalog} onClose={() => setEditor(undefined)} onSaved={camera => {
       onChange();
       setEditor(undefined);
       setFeedback({ success: true, reason: 'Đã lưu ' + camera.name + '.' });
     }} />}
-    {pendingDelete && <Modal title="Xóa camera" busy={Boolean(busyId)} onClose={() => setPendingDelete(undefined)}>
+    {!readOnly && pendingDelete && <Modal title="Xóa camera" busy={Boolean(busyId)} onClose={() => setPendingDelete(undefined)}>
       <p className="delete-description">Xóa <strong>{pendingDelete.name}</strong> khỏi danh sách camera?</p>
       {feedback && <p role="alert" className="form-error">{feedback.reason}</p>}
       <div className="dialog-actions">
