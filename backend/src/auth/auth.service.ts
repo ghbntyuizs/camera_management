@@ -12,7 +12,7 @@ type Failure = { retry: number };
 const credentials = { code: 'INVALID_CREDENTIALS', safeMessage: 'Sai tài khoản hoặc mật khẩu.' };
 
 export const passwordChangeRequired = {
-  code: 'PASSWORD_CHANGE_REQUIRED', safeMessage: 'Hãy đổi mật khẩu trước khi tiếp tục.',
+  code: 'PASSWORD_CHANGE_REQUIRED', safeMessage: 'Bạn cần đổi mật khẩu trước khi tiếp tục.',
 };
 
 function publicUser(user: UserRow): PublicUser {

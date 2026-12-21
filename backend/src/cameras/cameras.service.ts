@@ -1,3 +1,4 @@
+import type { Role } from '../auth/roles.decorator';
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +15,7 @@ import { CAMERA_REPOSITORY } from './camera.repository';
 import { withCameraWriteLock } from './camera-write-lock';
 import { ConnectionSecrets } from './connection';
 
-function present(camera: Camera, lastSeen = camera.last_seen_at) {
+export function present(camera: Camera, role: Role, lastSeen = camera.last_seen_at) {
   const mask = (url: string | null) => {
     if (!url || !camera.username) return url;
     return url.replace('rtsp://', 'rtsp://' + encodeURIComponent(camera.username) + ':****@');
@@ -25,10 +26,10 @@ function present(camera: Camera, lastSeen = camera.last_seen_at) {
     location_group: camera.location_group,
     checkpoint: camera.checkpoint,
     brand: camera.brand,
-    rtsp_main_url: mask(camera.rtsp_main_url),
-    rtsp_sub_url: mask(camera.rtsp_sub_url),
-    username: camera.username,
-    stream_path: camera.stream_path,
+    ...(role !== 'viewer' && {
+      rtsp_main_url: mask(camera.rtsp_main_url), rtsp_sub_url: mask(camera.rtsp_sub_url),
+      username: camera.username, stream_path: camera.stream_path,
+    }),
     has_sub_stream: Boolean(camera.rtsp_sub_url),
     enabled: camera.enabled,
     sort_order: camera.sort_order,
@@ -60,9 +61,9 @@ export class CamerasService {
     }
   }
 
-  async list() {
+  async list(role: Role) {
     const cameras = await this.repository.find({ order: { sort_order: 'ASC', name: 'ASC' } });
-    return cameras.map(camera => present(camera, this.healthChecker.lastSeen(camera)));
+    return cameras.map(camera => present(camera, role, this.healthChecker.lastSeen(camera)));
   }
 
   async find(id: string, repository = this.repository, lock = false) {
@@ -73,12 +74,12 @@ export class CamerasService {
     return camera;
   }
 
-  async get(id: string) {
+  async get(id: string, role: Role) {
     const camera = await this.find(id);
-    return present(camera, this.healthChecker.lastSeen(camera));
+    return present(camera, role, this.healthChecker.lastSeen(camera));
   }
 
-  async create(input: CreateCameraInput) {
+  async create(input: CreateCameraInput, role: Role) {
     if (input.checkpoint && !input.location_group) {
       throw new BadRequestException({ code: 'TARGET_REQUIRED', safeMessage: 'Chọn mục tiêu trước khi nhập checkpoint.' });
     }
@@ -109,13 +110,13 @@ export class CamerasService {
           () => this.media.sync(camera, this.secrets, false),
         );
       } else await addCameraEvent(repository.manager, id, 'added');
-      return present(camera);
+      return present(camera, role);
     });
     this.realtime.changed('added', result.id);
     return result;
   }
 
-  async update(id: string, input: UpdateCameraInput) {
+  async update(id: string, input: UpdateCameraInput, role: Role) {
     const { result, changed, statusChanged } = await withCameraWriteLock(this.dataSource, async repository => {
       const previous = await this.find(id, repository, true);
       const target = input.location_group === undefined ? previous.location_group : input.location_group || null;
@@ -143,7 +144,7 @@ export class CamerasService {
         || camera.checkpoint !== previous.checkpoint
         || camera.brand !== previous.brand || camera.sort_order !== previous.sort_order;
       if (!sourceChanged && !enabledChanged && !metadataChanged) {
-        return { result: present(previous, this.healthChecker.lastSeen(previous)), changed: false };
+        return { result: present(previous, role, this.healthChecker.lastSeen(previous)), changed: false };
       }
       if (enabledChanged || (camera.enabled && sourceChanged)) {
         const status = camera.enabled ? CameraStatus.Connecting : CameraStatus.Unknown;
@@ -170,7 +171,7 @@ export class CamerasService {
           () => this.media.sync(previous, this.secrets, previous.enabled, sourceChanged),
         );
       } else await recordEvents();
-      return { result: present(camera), changed: true, statusChanged: previous.status !== camera.status };
+      return { result: present(camera, role), changed: true, statusChanged: previous.status !== camera.status };
     });
     if (changed) this.realtime.changed('updated', id);
     if (statusChanged) this.realtime.status(result);

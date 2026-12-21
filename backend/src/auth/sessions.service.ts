@@ -1,13 +1,14 @@
-import { CanActivate, ExecutionContext, Injectable, Logger, OnModuleDestroy, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
-import { sessionToken, type RequestInfo } from './auth-http';
+import { type RequestInfo } from './auth-http';
 
 export type PublicUser = {
   id: string; username: string; display_name: string; role: 'admin' | 'operator' | 'viewer'; must_change_password: boolean;
 };
 export type Session = { id: string; expires_at: Date; user: PublicUser };
-export type SessionRequest = RequestInfo & { session: Session };
+export type RequestUser = Pick<PublicUser, 'id' | 'username' | 'role' | 'must_change_password'> & { sessionId: string };
+export type SessionRequest = RequestInfo & { session: Session; user: RequestUser };
 const daily = 86400_000;
 
 function positiveSetting(name: string, fallback: number, maximum: number): number {
@@ -66,19 +67,5 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     } catch {
       this.logger.warn('Không thể dọn phiên và sự kiện xác thực đã hết hạn.');
     }
-  }
-}
-
-@Injectable()
-export class SessionGuard implements CanActivate {
-  constructor(private readonly sessions: SessionsService) {}
-
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<SessionRequest>();
-    const token = sessionToken(request.headers.cookie);
-    const session = token && await this.sessions.find(token);
-    if (!session) throw new UnauthorizedException();
-    request.session = session;
-    return true;
   }
 }

@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { LoginLimiter, recordFailure, retrySeconds } = require('../dist/auth/login-limiter');
 const { allowedOrigin, sessionToken, sessionCookie } = require('../dist/auth/auth-http');
-const { SessionsService, SessionGuard } = require('../dist/auth/sessions.service');
+const { SessionsService } = require('../dist/auth/sessions.service');
+const { AuthGuard } = require('../dist/auth/auth.guard');
 
 test('Giới hạn theo tên tăng dần, kể cả tên chưa có tài khoản', () => {
   const limiter = new LoginLimiter();
@@ -41,24 +42,26 @@ test('Cookie phiên chỉ nhận đúng một token đúng định dạng', () =
 
 test('Guard tra lại DB mỗi lần và từ chối phiên hết hạn hoặc thu hồi', async () => {
   const token = 'A'.repeat(43);
-  let expiresAt = Infinity, revoked = false, reads = 0;
+  let expiresAt = Infinity, revoked = false, disabled = false, reads = 0;
   const service = new SessionsService({
     async query(sql, [value]) {
       if (!sql.includes('SELECT')) return [];
       reads++;
-      assert.match(sql, /s\.revoked_at IS NULL AND s\.expires_at > now\(\)/);
+      assert.match(sql, /s\.revoked_at IS NULL AND s\.expires_at > now\(\) AND u\.is_active/);
       assert(value !== token && /^[a-f0-9]{64}$/.test(value));
-      return revoked || expiresAt <= Date.now() ? [] : [{ id: 'fixture' }];
+      return disabled || revoked || expiresAt <= Date.now() ? [] : [{ id: 'fixture', user: { role: 'viewer' } }];
     },
   });
-  const guard = new SessionGuard(service);
+  const guard = new AuthGuard(service);
   const request = { headers: { cookie: 'camera_session=' + token } };
-  const context = { switchToHttp: () => ({ getRequest: () => request }) };
-  assert(await guard.canActivate(context));
+  assert(await guard.authenticate(request));
   revoked = true;
-  await assert.rejects(() => guard.canActivate(context), { status: 401 });
+  await assert.rejects(() => guard.authenticate(request), { status: 401 });
   revoked = false;
   expiresAt = 0;
-  await assert.rejects(() => guard.canActivate(context), { status: 401 });
-  assert.equal(reads, 3);
+  await assert.rejects(() => guard.authenticate(request), { status: 401 });
+  expiresAt = Infinity;
+  disabled = true;
+  await assert.rejects(() => guard.authenticate(request), { status: 401 });
+  assert.equal(reads, 4);
 });

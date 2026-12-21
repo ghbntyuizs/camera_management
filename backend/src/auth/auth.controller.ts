@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { IsString, Length, MaxLength } from 'class-validator';
 import { AuthService } from './auth.service';
 import { clientIp, sessionCookie, type RequestInfo } from './auth-http';
-import { SessionGuard, type SessionRequest } from './sessions.service';
+import type { SessionRequest } from './sessions.service';
+import { AllowPasswordChange, Public, Roles } from './roles.decorator';
 
 class LoginInput {
   @IsString({ message: 'Tên đăng nhập phải là chuỗi ký tự.' })
@@ -31,6 +32,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('login')
+  @Public()
   @HttpCode(200)
   async login(@Body() input: LoginInput, @Req() request: RequestInfo, @Res({ passthrough: true }) response: ResponseHeaders) {
     const { token, user, expires_at } = await this.auth.login(input.username, input.password, clientIp(request), request.headers['user-agent']);
@@ -40,7 +42,8 @@ export class AuthController {
   }
 
   @Post('logout')
-  @UseGuards(SessionGuard)
+  @Roles('viewer')
+  @AllowPasswordChange()
   @HttpCode(204)
   async logout(@Req() request: SessionRequest, @Res({ passthrough: true }) response: ResponseHeaders) {
     await this.auth.logout(request.session, clientIp(request));
@@ -48,7 +51,8 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(SessionGuard)
+  @Roles('viewer')
+  @AllowPasswordChange()
   me(@Req() request: SessionRequest, @Res({ passthrough: true }) response: ResponseHeaders) {
     response.setHeader('Cache-Control', 'no-store');
     const { user, expires_at } = request.session;
@@ -56,14 +60,15 @@ export class AuthController {
   }
 
   @Post('change-password')
-  @UseGuards(SessionGuard)
+  @Roles('viewer')
+  @AllowPasswordChange()
   @HttpCode(204)
   change(@Body() input: ChangePasswordInput, @Req() request: SessionRequest) {
     return this.auth.changePassword(request.session, input.current_password, input.new_password, clientIp(request));
   }
 
   @Get('verify')
-  @UseGuards(SessionGuard)
+  @Roles('viewer')
   @HttpCode(204)
   verify() {}
 }
