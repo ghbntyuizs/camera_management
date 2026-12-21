@@ -104,6 +104,10 @@ try {
   await expect('PATCH',absent + '/enabled','operator',400,{ enabled: 'bad' },'INVALID_FIELDS');
   await expect('PATCH',absent + '/enabled','operator',404,{ enabled: true },'CAMERA_NOT_FOUND');
   const sql = text => docker(['exec','-T','postgres','psql','-XAt','-U','camera','-d','camera','-v','ON_ERROR_STOP=1','-c',text]);
+  if (process.argv.includes('--realtime')) {
+    const { checkRealtime } = await import('./realtime-docker.mjs');
+    await checkRealtime({ base, cookies, expect, sql, cameraPath });
+  }
   sql("UPDATE users SET role='operator' WHERE username='l3-viewer'");
   await expect('PATCH',cameraPath,'viewer',200,{ name: 'Đổi tên bằng phiên cũ' });
   sql("UPDATE users SET must_change_password=true WHERE username='l3-viewer'");

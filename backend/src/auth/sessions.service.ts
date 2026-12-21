@@ -53,6 +53,15 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     return session;
   }
 
+  async activeRealtimeIds(ids: string[]): Promise<Set<string>> {
+    const rows: { id: string }[] = await this.db.query(`
+      SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id = ANY($1::uuid[]) AND s.revoked_at IS NULL AND s.expires_at > now()
+        AND u.is_active AND NOT u.must_change_password
+    `, [ids]);
+    return new Set(rows.map(row => row.id));
+  }
+
   onModuleInit() {
     this.timer = setInterval(() => void this.clean(), daily).unref();
     if (this.db.isInitialized) void this.clean();
