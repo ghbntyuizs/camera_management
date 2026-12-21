@@ -10,7 +10,7 @@ type Editor = {
   remove?: boolean;
 };
 
-export function LocationManagement({ targets, onChange }: { targets: Target[]; onChange: () => void }) {
+export function LocationManagement({ targets, onChange, canDelete }: { targets: Target[]; onChange: () => void; canDelete: boolean }) {
   const [selectedId, setSelectedId] = useState('');
   const [editor, setEditor] = useState<Editor>();
   const [name, setName] = useState('');
@@ -26,7 +26,7 @@ export function LocationManagement({ targets, onChange }: { targets: Target[]; o
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!editor || busy || (!editor.remove && !name.trim())) return;
+    if (!editor || busy || (editor.remove ? !canDelete : !name.trim())) return;
     const { parent, entry, remove, kind } = editor;
     const prefix = parent ? '/' + parent.id + '/checkpoints' : '';
     const path = prefix + (entry ? '/' + entry.id : '');
@@ -49,8 +49,8 @@ export function LocationManagement({ targets, onChange }: { targets: Target[]; o
     return <div className="row-actions">
       <button className="icon-action" title={`Sửa ${kind}`} aria-label={`Sửa ${kind} ${entry.name}`}
         onClick={() => edit({ kind, entry, parent })}><Pencil size={16} /></button>
-      <button className="icon-action danger-icon" title={`Xóa ${kind}`} aria-label={`Xóa ${kind} ${entry.name}`}
-        onClick={() => edit({ kind, entry, parent, remove: true })}><Trash2 size={16} /></button>
+      {canDelete && <button className="icon-action danger-icon" title={`Xóa ${kind}`} aria-label={`Xóa ${kind} ${entry.name}`}
+        onClick={() => edit({ kind, entry, parent, remove: true })}><Trash2 size={16} /></button>}
     </div>;
   }
 
@@ -89,7 +89,7 @@ export function LocationManagement({ targets, onChange }: { targets: Target[]; o
           : !selected.checkpoints.length && <p className="location-empty">Mục tiêu này chưa có checkpoint.</p>}
       </section>
     </div>
-    {editor && <Modal title={`${editor.remove ? 'Xóa' : editor.entry ? 'Sửa' : 'Thêm'} ${editor.kind}`}
+    {editor && (!editor.remove || canDelete) && <Modal title={`${editor.remove ? 'Xóa' : editor.entry ? 'Sửa' : 'Thêm'} ${editor.kind}`}
       busy={busy} onClose={() => setEditor(undefined)}>
       <form onSubmit={event => void submit(event)}>
         {editor.remove ? (

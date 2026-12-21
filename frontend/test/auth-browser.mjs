@@ -46,7 +46,9 @@ const server = createServer(async (req, res) => {
     }
     const payload = { '/api/auth/me': { user, expires_at: '2099-01-01' }, '/api/cameras': cameras,
       '/api/cameras/summary': { total: 1, offline: 1, online: 0, connecting: 0, unknown: 0, disabled: 0 },
-      '/api/targets': [], '/api/events': { items: [], total: 0, pageSize: 50 } };
+      '/api/targets': [{ id: 'target', name: 'Mục tiêu thử', cameraCount: 0,
+        checkpoints: [{ id: 'checkpoint', name: 'Checkpoint thử', cameraCount: 0 }] }],
+      '/api/events': { items: [], total: 0, pageSize: 50 } };
     if (pathname === '/api/auth/change-password') { user.must_change_password = false; res.writeHead(204); return res.end(); }
     return json(res, 200, payload[pathname] ?? {});
   }
@@ -137,6 +139,23 @@ try {
   await type();
   await click('login-submit');
   await until(() => read('location.hash === "#/manage" && !!document.querySelector(".camera-table")'), 'Chưa quay về Danh sách');
+  for (const role of ['admin', 'operator']) {
+    const deletable = role === 'admin';
+    user.role = role;
+    await browser.navigate('?role=' + role + '#/manage');
+    await until(() => read('!!document.querySelector(".camera-table")'), 'Thiếu danh sách của ' + role);
+    assert.equal(await read('!!document.querySelector(\'[title="Xóa camera"]\')'), deletable);
+    assert(await read(`!!document.querySelector('.camera-toggle') &&
+      !!document.querySelector('[title="Sửa camera"]') && !!document.querySelector('[title="Kiểm tra kết nối"]') &&
+      [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Thêm camera')`));
+    await browser.navigate('#/targets');
+    await until(() => read(`!!document.querySelector('[title="Sửa checkpoint"]')`), 'Thiếu thao tác mục tiêu của ' + role);
+    for (const kind of ['mục tiêu', 'checkpoint']) {
+      assert.equal(await read(`!!document.querySelector(${JSON.stringify('[title="Xóa ' + kind + '"]')})`), deletable);
+    }
+  }
+  await browser.navigate('#/manage');
+  await until(() => read('!!document.querySelector(".camera-table")'), 'Chưa quay lại danh sách');
   await read('document.querySelector("[data-testid=auth-user-menu]").focus(); true');
   await press('Enter', 13);
   await until(() => exists('auth-change-password'), 'Menu chưa mở');

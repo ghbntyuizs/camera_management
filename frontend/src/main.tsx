@@ -200,6 +200,7 @@ function CameraDetail({ camera, cameras, visible, now }: { camera: Camera; camer
 function App() {
   const { user } = useAuth();
   const readOnly = user?.role === 'viewer';
+  const canDelete = user?.role === 'admin';
   const { snapshot, error, toasts, reload } = useCameras();
   const cameras = snapshot?.cameras ?? [];
   const [now, setNow] = useState(Date.now);
@@ -263,9 +264,9 @@ function App() {
         {error && <div className="sync-message" role="status">{error}
           <button className="control" onClick={reload}>Thử lại ngay</button></div>}
         {!snapshot ? <div className="empty-state" role="status">Đang tải camera…</div>
-          : locations ? <LocationManagement targets={targets} onChange={reload} />
+          : locations ? <LocationManagement targets={targets} onChange={reload} canDelete={canDelete} />
           : management ? <CameraManagement cameras={locatedCameras} catalog={targets}
-            summary={snapshot.summary} onChange={reload} filters={locationFilters} readOnly={readOnly} />
+            summary={snapshot.summary} onChange={reload} filters={locationFilters} readOnly={readOnly} canDelete={canDelete} />
           : events ? <EventLog cameras={cameras} revision={snapshot.revision} />
           : cameraId ? selected
             ? <CameraDetail key={selected.id} camera={selected}

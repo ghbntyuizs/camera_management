@@ -153,8 +153,8 @@ function CameraForm({ camera, catalog, onClose, onSaved }: {
   </Modal>;
 }
 
-export function CameraManagement({ cameras, catalog, summary, onChange, filters, readOnly = false }: {
-  cameras: Camera[]; catalog: Target[]; summary: CameraSummary; onChange: () => void; filters: ReactNode; readOnly?: boolean;
+export function CameraManagement({ cameras, catalog, summary, onChange, filters, readOnly = false, canDelete }: {
+  cameras: Camera[]; catalog: Target[]; summary: CameraSummary; onChange: () => void; filters: ReactNode; readOnly?: boolean; canDelete: boolean;
 }) {
   const [editor, setEditor] = useState<{ camera?: Camera }>();
   const [pendingDelete, setPendingDelete] = useState<Camera>();
@@ -162,7 +162,7 @@ export function CameraManagement({ cameras, catalog, summary, onChange, filters,
   const [feedback, setFeedback] = useState<ConnectionResult>();
 
   async function action(camera: Camera, kind: 'toggle' | 'delete' | 'test') {
-    if (busyId) return;
+    if (busyId || (kind === 'delete' && !canDelete)) return;
     setBusyId(camera.id);
     setFeedback(undefined);
     try {
@@ -218,7 +218,7 @@ export function CameraManagement({ cameras, catalog, summary, onChange, filters,
                 : <button className="icon-action" title="Bật camera để xem" aria-label={`Xem ${camera.name}`} disabled><Video size={16} /></button>}
               {!readOnly && <><button className="icon-action" title="Sửa camera" aria-label={`Sửa ${camera.name}`} disabled={Boolean(busyId)} onClick={() => setEditor({ camera })}><Pencil size={15} /></button>
               <button className="icon-action" title="Kiểm tra kết nối" aria-label={`Kiểm tra kết nối ${camera.name}`} disabled={Boolean(busyId)} onClick={() => void action(camera, 'test')}><FlaskConical size={16} /></button>
-              <button className="icon-action danger-icon" title="Xóa camera" aria-label={`Xóa ${camera.name}`} disabled={Boolean(busyId)} onClick={() => { setFeedback(undefined); setPendingDelete(camera); }}><Trash2 size={16} /></button></>}
+              {canDelete && <button className="icon-action danger-icon" title="Xóa camera" aria-label={`Xóa ${camera.name}`} disabled={Boolean(busyId)} onClick={() => { setFeedback(undefined); setPendingDelete(camera); }}><Trash2 size={16} /></button>}</>}
             </div></td>
           </tr>)}
           {!cameras.length && <tr><td colSpan={readOnly ? 6 : 7}>Không có camera phù hợp.</td></tr>}
@@ -230,7 +230,7 @@ export function CameraManagement({ cameras, catalog, summary, onChange, filters,
       setEditor(undefined);
       setFeedback({ success: true, reason: 'Đã lưu ' + camera.name + '.' });
     }} />}
-    {!readOnly && pendingDelete && <Modal title="Xóa camera" busy={Boolean(busyId)} onClose={() => setPendingDelete(undefined)}>
+    {canDelete && pendingDelete && <Modal title="Xóa camera" busy={Boolean(busyId)} onClose={() => setPendingDelete(undefined)}>
       <p className="delete-description">Xóa <strong>{pendingDelete.name}</strong> khỏi danh sách camera?</p>
       {feedback && <p role="alert" className="form-error">{feedback.reason}</p>}
       <div className="dialog-actions">

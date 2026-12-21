@@ -2,7 +2,7 @@
 
 ## Thiết kế và phạm vi
 
-Tham chiếu trực tiếp hai trang được đóng gói trong `Camera Hub – Thiết kế màn hình đăng nhập.html` và các số đo trong L5. Ảnh gốc riêng không có trong tài liệu tôi nhận được. File `frontend/src/assets/logo-quang-trung.png` chưa có, nên hiển thị ô 112 × 112 px với chữ giữ chỗ `Logo` giống mockup. Khi file được cung cấp, ứng dụng tự dùng ảnh và vẫn có phương án giữ chỗ nếu tải ảnh thất bại.
+Tham chiếu trực tiếp hai trang được đóng gói trong `Camera Hub – Thiết kế màn hình đăng nhập.html` và các số đo trong L5. Ảnh gốc riêng không có trong tài liệu tôi nhận được. Logo khách hàng nằm tại `frontend/src/assets/logo-quang-trung.png` và hiển thị trong vùng 64 × 64 px giữa ô 112 × 112 px. Giao diện có ô giữ chỗ nếu tải ảnh thất bại.
 
 Mockup dùng khung cố định 1280 × 800. Bản chạy dùng `100dvh`, tự xuống dòng tiêu đề ở 375 px, đệm mép 16 px và bo thẻ 20 px theo đặc tả di động. Bố cục thẻ, màu và nội dung mặc định/sai mật khẩu bám mockup. Thông báo phiên, trạng thái gửi và khóa tạm, cùng màn đổi mật khẩu được dựng từ bộ thành phần đã chỉ định. Phông Be Vietnam Pro 400/500/600/700 được đóng gói cục bộ theo hai tập ký tự Latin và tiếng Việt. CSS cũ giữ nguyên.
 
@@ -40,3 +40,5 @@ Frontend chuyển về `#/login` khi bị từ chối phiên, lưu route nội b
 - `src/main.tsx`, `src/api.ts`, `src/useCameras.ts`, `src/CameraManagement.tsx`, `src/EventLog.tsx`.
 - `nginx.conf`, `package.json`, `package-lock.json`.
 - `test/auth.test.mjs`, `test/auth-browser.mjs`, `test/auth-docker.mjs`, `L5-report.md`.
+
+Bổ sung ma trận giao diện L5. Chỉ admin thấy nút Xóa camera, mục tiêu và checkpoint. Operator giữ Thêm, Sửa, Bật/Tắt và Kiểm tra kết nối camera, cùng Thêm và Sửa mục tiêu, checkpoint.
