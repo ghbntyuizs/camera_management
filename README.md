@@ -2,7 +2,7 @@
 
 Demo giám sát 10 camera IP trên máy cá nhân. Dùng FFmpeg để phát lặp MP4 thành RTSP, MediaMTX để chuyển tiếp luồng, NestJS và PostgreSQL để quản lý camera, React để xem WebRTC hoặc HLS.
 
-**Chỉ chạy cục bộ. Không đưa bản demo này ra Internet.** Giao diện và API quản lý chưa có đăng nhập. Các cổng công bố chỉ lắng nghe ở địa chỉ loopback.
+**Chỉ chạy cục bộ. Không đưa bản demo này ra Internet.** Giao diện và API quản lý yêu cầu đăng nhập. Luồng video chưa được bảo vệ. **KHÔNG mở cổng 8889 và 8888 ra ngoài máy này.**
 
 ## Chạy demo trong khoảng 15 phút
 
@@ -228,7 +228,7 @@ Các biến cấu hình nằm trong [`.env.example`](.env.example). Sau khi sử
 
 ### Tạo và quản lý tài khoản
 
-Khi backend chạy và đã áp dụng migration, tạo quản trị viên bằng CLI.
+Khởi động Docker Desktop và chạy `docker compose up -d --build` từ thư mục gốc. Khi backend đã áp dụng migration, tạo quản trị viên đầu tiên bằng lệnh dưới đây. Mở [Camera Hub](http://127.0.0.1:5173/) và đăng nhập bằng tài khoản vừa tạo.
 
 ```powershell
 docker compose exec backend npm run user:create -- --username admin --role admin
@@ -236,11 +236,21 @@ docker compose exec backend npm run user:list
 docker compose exec backend npm run user:reset-password -- --username admin
 ```
 
-CLI hỏi mật khẩu hai lần trên terminal và ẩn ký tự nhập. Khi tự động hóa, dùng `docker compose exec -T` và truyền đúng một dòng qua đầu vào chuẩn từ nguồn giữ bí mật. Khi đặt lại mật khẩu, CLI thu hồi các phiên hiện có của tài khoản. Tùy chọn `--generate` tạo mật khẩu 20 ký tự, in một lần ra đầu ra chuẩn và yêu cầu đổi mật khẩu ở lần đăng nhập sau. Chạy tùy chọn này trên terminal riêng. `user:create` cũng nhận `--display-name` và `--session-hours`. L1 chuẩn bị dữ liệu và CLI, trang đăng nhập sẽ được triển khai ở các bước tiếp theo.
+CLI hỏi mật khẩu hai lần trên terminal và ẩn ký tự nhập. Khi tự động hóa, dùng `docker compose exec -T` và truyền đúng một dòng qua đầu vào chuẩn từ nguồn giữ bí mật. Khi đặt lại mật khẩu, CLI thu hồi các phiên hiện có của tài khoản. Tùy chọn `--generate` tạo mật khẩu 20 ký tự, in một lần ra đầu ra chuẩn và yêu cầu đổi mật khẩu ở lần đăng nhập sau. Chạy tùy chọn này trên terminal riêng. `user:create` cũng nhận `--display-name` và `--session-hours`.
 
 Chạy `node scripts/test/run.mjs --auth-data` để kiểm tra migration và CLI trên Docker Compose cô lập.
 
-Chạy `node scripts/test/run.mjs --auth-api` để kiểm tra đăng nhập, cookie phiên, giới hạn đăng nhập và thu hồi phiên trực tiếp trên cổng backend loopback của project thử. Phép thử giới hạn nginx được dành cho G13.
+Chạy `node scripts/test/run.mjs --auth-api` để kiểm tra riêng API xác thực trên cổng backend loopback của project thử.
+
+Để chạy nhóm G, dùng Node.js 24, Docker Compose và Chrome hoặc Edge. Cài gói thử một lần rồi chạy lệnh sau.
+
+```powershell
+npm --prefix backend ci
+npm --prefix frontend ci
+node scripts/test/run.mjs --group-g
+```
+
+Nhóm G dùng PostgreSQL và cổng riêng, tạo tài khoản `test-*`, kiểm tra cả trình duyệt thật rồi dọn project. Thời gian chạy gồm 65 giây chờ sau ca giới hạn nginx. Lần đầu có thể cần thêm thời gian tải image và gói npm. Xem [báo cáo đăng nhập](docs/login-report.md) để biết các ca và số đo.
 
 Nhóm A–F tự tạo tài khoản `test-*` trong PostgreSQL của project Compose thử nghiệm. Tài khoản vận hành thêm và sửa dữ liệu. Tài khoản quản trị thực hiện thao tác xóa. Chromium dùng cookie phiên và nhóm C đăng nhập qua biểu mẫu thật. Bộ chạy thu hồi phiên bằng cách xóa các tài khoản thử đã tạo và dọn project sau khi kết thúc.
 
