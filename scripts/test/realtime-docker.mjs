@@ -49,7 +49,7 @@ export async function checkRealtime({ base, cookies, expect, sql, cameraPath }) 
       await connected;
     }));
     const changes = [viewer, operator, admin].map(socket => receive(socket, 'camera:updated'));
-    const updated = await (await expect('PATCH', cameraPath, 'operator', 200, { name: 'Đổi tên để thử realtime' })).json();
+    const updated = await (await expect('PATCH', cameraPath, 'operator', 200, { name: 'test-camera-realtime' })).json();
     for (const payload of await Promise.all(changes)) assert.deepEqual(payload, { id: updated.id });
 
     const disconnected = receive(viewer, 'disconnect');
@@ -61,16 +61,16 @@ export async function checkRealtime({ base, cookies, expect, sql, cameraPath }) 
     const elapsed = Date.now() - start;
     await denied(cookies.get('viewer'));
 
-    sql("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE user_id=(SELECT id FROM users WHERE username='l3-operator')");
+    sql("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE user_id=(SELECT id FROM users WHERE username='test-operator')");
     await denied(cookies.get('operator'));
-    sql("UPDATE users SET is_active=false WHERE username='l3-admin'");
+    sql("UPDATE users SET is_active=false WHERE username='test-admin'");
     await denied(cookies.get('admin'));
 
-    sql("UPDATE users SET is_active=true, must_change_password=true WHERE username='l3-admin'");
+    sql("UPDATE users SET is_active=true, must_change_password=true WHERE username='test-admin'");
     await denied(cookies.get('admin'), { transport: 'polling' });
-    sql("UPDATE users SET must_change_password=false WHERE username='l3-admin'");
-    sql("UPDATE sessions SET revoked_at=NULL WHERE user_id=(SELECT id FROM users WHERE username='l3-viewer')");
-    sql("UPDATE sessions SET expires_at=now()+interval '1 hour' WHERE user_id=(SELECT id FROM users WHERE username='l3-operator')");
+    sql("UPDATE users SET must_change_password=false WHERE username='test-admin'");
+    sql("UPDATE sessions SET revoked_at=NULL WHERE user_id=(SELECT id FROM users WHERE username='test-viewer')");
+    sql("UPDATE sessions SET expires_at=now()+interval '1 hour' WHERE user_id=(SELECT id FROM users WHERE username='test-operator')");
 
     console.log('PASS Docker L4 · 3 vai trò nhận đúng {id} · thiếu/sai cookie, Origin lạ, hết hạn, vô hiệu hóa và buộc đổi mật khẩu trả unauthorized.');
     console.log('PASS Docker L4 · thu hồi phiên đang mở: ngắt và nhận connect_error unauthorized sau ' + elapsed + ' ms · bắt tay lại bị từ chối.');

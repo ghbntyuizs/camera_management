@@ -328,6 +328,11 @@ try {
         return false;
       }
     }, 'PostgreSQL nhận kết nối TCP', 120000);
+    if (onlyAuthApi && !onlyAuthData && !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE &&
+        !onlyGroupF && !onlyTargetsUi && !measureHealth && !contract) {
+      docker('up', '-d', '--build', '--wait', '--wait-timeout', '120', 'backend');
+      return `${project} · API xác thực trực tiếp trên loopback`;
+    }
     docker('up', '-d', '--build', '--wait', '--wait-timeout', '120', ...services);
     const address = docker('port', 'frontend', '80');
     assert.match(address, /^127\.0\.0\.1:\d+$/);
@@ -344,7 +349,7 @@ try {
     return `${project} · cổng ${address.split(':').pop()} · 2 codec sẵn sàng`;
   });
   if (ready) {
-    if (onlyAuthApi) await authApi({ test, docker, args, env, root, base });
+    if (onlyAuthApi) await authApi({ test, docker, args, env, root });
     if (onlyAuthData) await authData({ test, docker, api, args, env, root, until });
     if (contract) await test('Đối chiếu route và phản hồi API', () => apiContract({ base, docker, destination: contract }));
     if (measureHealth) await healthBenchmark({

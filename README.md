@@ -240,7 +240,9 @@ CLI hỏi mật khẩu hai lần trên terminal và ẩn ký tự nhập. Khi t�
 
 Chạy `node scripts/test/run.mjs --auth-data` để kiểm tra migration và CLI trên Docker Compose cô lập.
 
-Chạy `node scripts/test/run.mjs --auth-api` để kiểm tra đăng nhập, cookie phiên, giới hạn đăng nhập và thu hồi phiên qua nginx. L2 cung cấp các API xác thực. Phân quyền các API camera được triển khai ở L3.
+Chạy `node scripts/test/run.mjs --auth-api` để kiểm tra đăng nhập, cookie phiên, giới hạn đăng nhập và thu hồi phiên trực tiếp trên cổng backend loopback của project thử. Phép thử giới hạn nginx được dành cho G13.
+
+Chạy `node scripts/test/permissions-docker.mjs --helper-check --realtime` để kiểm thử helper xác thực L6.1 cùng ma trận quyền và socket. Helper `scripts/test/auth.mjs` tạo các tài khoản `test-*` bằng CLI qua stdin, quản lý cookie theo vai trò và dọn đúng các tài khoản nó đã tạo hoặc đặt lại trong project thử.
 
 Lưới **Giám sát** và bảng **Danh sách** cập nhật trạng thái qua Socket.IO, namespace `/realtime` trên đường dẫn nginx `/socket.io/`. Chấm xanh là trực tuyến, đỏ là mất kết nối, vàng là đang kết nối và xám là đã tắt hoặc chưa xác định. Ô camera mất kết nối hiển thị thời điểm cuối cùng thấy camera. Nếu backend tạm dừng, trang giữ dữ liệu gần nhất và tự thử lại.
 
