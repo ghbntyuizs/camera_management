@@ -311,7 +311,7 @@ Chạy riêng nhóm D với `node scripts/test/run.mjs --group-d`. Nhóm D kiể
 
 Chạy riêng nhóm E với `node scripts/test/run.mjs --group-e`. Nhóm E dùng Chromium headless và FFmpeg/ffprobe trong Docker. Nó kiểm tra passthrough, lấy mẫu CPU/RAM riêng MediaMTX mỗi 30 giây trong 5 phút khi 10 ô luồng nhẹ đang phát, đo thời gian đến khung hình đầu tiên và đọc thống kê WebRTC. Phép thử lưu CSV và ảnh hai đồng hồ vào thư mục tạm, với đường dẫn in trong kết quả. Đồng hồ khắc vào video có độ phân giải một giây. Để đo tay bằng camera điện thoại, đặt điện thoại sao cho camera thấy tay và màn hình Camera Hub cùng lúc, rồi quay cảnh vẫy tay và đối chiếu thời điểm cử động ngoài đời với hình xuất hiện trên lưới.
 
-Nhóm E cũng tắt WebRTC trong tab thử để kiểm tra HLS, bật lại rồi tạm dừng/phát để thử kết nối lại. Ca cuối kiểm tra reader và nguồn khi chuyển giữa lưới, chế độ xem nét toàn màn hình và trạng thái ẩn tab mô phỏng.
+Nhóm E tắt WebRTC trong tab thử để kiểm tra HLS, rồi bật lại để xác nhận Camera Hub tự chuyển về WebRTC khi đã có hình. HLS tiếp tục phát trong lúc thử kết nối. Ca cuối kiểm tra reader và nguồn khi chuyển giữa lưới, chế độ xem nét toàn màn hình và trạng thái ẩn tab mô phỏng.
 
 Dùng `node scripts/test/run.mjs --group-e --skip-video-load` để chạy lại E2–E4 hoặc `node scripts/test/run.mjs --group-e --video-load-only` để đo lại riêng E1.
 Dùng `node scripts/test/run.mjs --group-e --video-readers-only` để chạy riêng E4.
