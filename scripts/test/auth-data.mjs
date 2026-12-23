@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { canaryPassword } from './auth.mjs';
 
 export async function authData({ test, docker, api, args, env, root, until }) {
   const query = sql => docker('exec', '-T', 'postgres', 'psql', '-XAt', '-v', 'ON_ERROR_STOP=1', '-U', 'camera', '-d', 'camera', '-c', sql);
@@ -13,9 +14,9 @@ export async function authData({ test, docker, api, args, env, root, until }) {
     cwd: root, env, input, encoding: 'utf8', timeout: 15000,
   });
   const logs = () => docker('logs', '--no-color', 'backend', 'frontend', 'postgres', 'mediamtx');
-  const canary = 'CANARY-' + randomBytes(10).toString('hex') + '@/:#%';
+  const canary = canaryPassword();
   const tokenHash = createHash('sha256').update(randomBytes(32)).digest('hex');
-  const admin = 'l1-admin';
+  const admin = 'test-l1-admin';
   const create = ['user:create', '--', '--username', admin, '--role', 'admin', '--display-name', 'Quản trị thử', '--session-hours', '24'];
 
   await test('L1 Migration lên, xuống và chạy lặp', async () => {
@@ -98,7 +99,7 @@ export async function authData({ test, docker, api, args, env, root, until }) {
 
   await test('L1 Terminal ẩn mật khẩu và hỏi lại để xác nhận', async () => {
     const child = spawn('docker', [...args, 'exec', '-T', 'backend', 'script', '-qec',
-      'npm run user:create -- --username l1-tty --role viewer', '/dev/null'], {
+      'npm run user:create -- --username test-l1-tty --role viewer', '/dev/null'], {
       cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, signal: AbortSignal.timeout(20000),
     });
     child.stdin.on('error', () => {});
@@ -117,6 +118,7 @@ export async function authData({ test, docker, api, args, env, root, until }) {
         responses++;
         child.stdin.write(canary + '\r');
       }
+      if (responses === 2 && output.includes('Đã tạo tài khoản.') && !child.stdin.writableEnded) child.stdin.end();
     });
     const status = await new Promise(resolve => {
       child.once('error', () => resolve(-1));
@@ -126,7 +128,7 @@ export async function authData({ test, docker, api, args, env, root, until }) {
     assert.equal(responses, 2, 'TTY phải hỏi và xác nhận mật khẩu');
     assert.equal(status, 0, 'CLI trên TTY thất bại');
     assert(!output.includes(canary), 'TTY đã hiện mật khẩu');
-    assert.equal(query("SELECT count(*) FROM users WHERE username = 'l1-tty' AND role = 'viewer'"), '1');
+    assert.equal(query("SELECT count(*) FROM users WHERE username = 'test-l1-tty' AND role = 'viewer'"), '1');
     return '2 lần hỏi · 0 mật khẩu hiện trên terminal · tài khoản đã được tạo';
   });
 }

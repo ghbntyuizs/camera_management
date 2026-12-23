@@ -31,13 +31,14 @@ const onlyGroupB = process.argv.includes('--group-b');
 const onlyGroupC = process.argv.includes('--group-c');
 const onlyGroupD = process.argv.includes('--group-d');
 const onlyGroupE = process.argv.includes('--group-e');
+const onlyGroupG = process.argv.includes('--group-g');
 const onlyGroupF = process.argv.includes('--group-f');
 const onlyTargetsUi = process.argv.includes('--targets-ui');
 const onlyAuthData = process.argv.includes('--auth-data');
 const onlyAuthApi = process.argv.includes('--auth-api');
 const contract = process.argv.find(arg => arg.startsWith('--contract='))?.slice('--contract='.length);
 const measureHealth = process.argv.includes('--health-benchmark');
-const allGroups = !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE && !onlyGroupF && !onlyTargetsUi && !onlyAuthData && !onlyAuthApi && !contract;
+const allGroups = !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE && !onlyGroupF && !onlyGroupG && !onlyTargetsUi && !onlyAuthData && !onlyAuthApi && !contract;
 const env = {
   ...process.env,
   CAMERA_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
@@ -48,6 +49,7 @@ const env = {
   OFFLINE_THRESHOLD_SEC: '12',
   HEALTH_CONCURRENCY: '3',
   EVENTS_RETENTION_DAYS: '90',
+  AUTH_COOKIE_SECURE: onlyGroupG ? 'true' : 'false',
   SWAGGER_ENABLED: onlyAuthData ? 'false' : 'true',
 };
 const args = ['compose', '-p', project, '-f', 'docker-compose.yml', '-f', 'docker-compose.test.yml'];
@@ -80,17 +82,17 @@ function docker(...command) {
   }
 }
 
-async function test(name, run) {
+async function test(name, run, vietnamese = false) {
   if (cancelled.signal.aborted) throw new Error('Đã hủy bộ test');
   const start = performance.now();
   try {
     const metrics = await run();
     passed++;
-    console.log(`PASS ${name} · ${Math.round(performance.now() - start)} ms · ${metrics}`);
+    console.log(`${vietnamese ? 'ĐẠT' : 'PASS'} ${name} · ${Math.round(performance.now() - start)} ms · ${metrics}`);
     return true;
   } catch (error) {
     failures++;
-    console.error(`FAIL ${name} · ${Math.round(performance.now() - start)} ms · ${error.message}`);
+    console.error(`${vietnamese ? 'KHÔNG ĐẠT' : 'FAIL'} ${name} · ${Math.round(performance.now() - start)} ms · ${error.message}`);
     return false;
   }
 }
@@ -352,6 +354,7 @@ try {
     testSession = testAuth({ args, env, root, ip: () => '198.51.100.' + (100 + testGroup) });
     if (onlyAuthData) return `${project} · cổng ${address.split(':').pop()} · PostgreSQL sẵn sàng`;
     testSession.setupTestUsers();
+    if (onlyGroupG) return `${project} · cổng ${address.split(':').pop()} · xác thực qua loopback`;
     await until(async () => {
       try {
         return (await diagnose(auth, credential)).code === 'OK'
@@ -364,6 +367,12 @@ try {
     return `${project} · cổng ${address.split(':').pop()} · 2 codec sẵn sàng`;
   });
   if (ready) {
+    if (onlyGroupG) {
+      const { groupG } = await import('./group-g.mjs');
+      testGroup = 7;
+      const report = (name, run) => test(name, run, true);
+      await groupG({ test: report, docker, args, env, root, auth: testSession, api, until, base });
+    }
     if (onlyAuthApi) await authApi({ test, docker, args, env, root });
     if (onlyAuthData) {
       await authData({ test, docker, api, args, env, root, until });
@@ -421,6 +430,13 @@ try {
 } finally {
   try {
     testSession?.cleanupTestUsers();
+    if (onlyGroupG && testSession) {
+      assert.equal(testSession.sql("SELECT count(*) FROM users WHERE username LIKE 'test-%'"), '0');
+      assert.equal(testSession.sql(`SELECT (SELECT count(*) FROM cameras WHERE name LIKE 'test-%')
+        + (SELECT count(*) FROM camera_targets WHERE name LIKE 'test-%')
+        + (SELECT count(*) FROM camera_checkpoints WHERE name LIKE 'test-%')`), '0');
+      console.log('ĐẠT dọn dữ liệu · 0 tài khoản, camera, mục tiêu hoặc checkpoint test-%');
+    }
   } catch (error) {
     failures++;
     console.error('FAIL dọn tài khoản thử · ' + error.message);

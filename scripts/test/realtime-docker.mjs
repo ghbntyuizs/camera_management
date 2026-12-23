@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const { io } = createRequire(new URL('../../frontend/package.json', import.meta.url))('socket.io-client');
 
-export async function checkRealtime({ base, cookies, expect, sql, cameraPath }) {
+export async function checkRealtime({ base, cookies, expect, sql, cameraPath, group = false }) {
   const sockets = [];
   function open(cookie, { origin, reconnect = false, transport = 'websocket' } = {}) {
     const socket = io(base + '/realtime', {
@@ -38,6 +38,7 @@ export async function checkRealtime({ base, cookies, expect, sql, cameraPath }) 
   try {
     await denied(undefined);
     await denied('camera_session=invalid');
+    if (group) await denied(cookies.get('forced'));
     await denied(cookies.get('viewer'), { origin: 'https://foreign.invalid' });
 
     const viewer = open(cookies.get('viewer'), { reconnect: true, origin: base });
@@ -60,6 +61,27 @@ export async function checkRealtime({ base, cookies, expect, sql, cameraPath }) 
     assert.equal((await unauthorized).message, 'unauthorized');
     const elapsed = Date.now() - start;
     await denied(cookies.get('viewer'));
+
+    if (group) {
+      async function timeDisconnect(socket, command) {
+        const interrupted = receive(socket, 'disconnect', 15000);
+        const began = Date.now();
+        sql(command);
+        await interrupted;
+        const ms = Date.now() - began;
+        assert(ms <= 15000);
+        return ms;
+      }
+      const revoked = await timeDisconnect(operator,
+        "UPDATE sessions SET revoked_at=now() WHERE user_id=(SELECT id FROM users WHERE username='test-operator')");
+      let disabled;
+      try {
+        disabled = await timeDisconnect(admin, "UPDATE users SET is_active=false WHERE username='test-admin'");
+        await denied(cookies.get('admin'));
+      } finally { sql("UPDATE users SET is_active=true WHERE username='test-admin'"); }
+      assert(elapsed <= 15000);
+      return '3 vai trò nhận camera:updated · ngắt đăng xuất/thu hồi/vô hiệu hóa ' + [elapsed, revoked, disabled].join('/') + ' ms';
+    }
 
     sql("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE user_id=(SELECT id FROM users WHERE username='test-operator')");
     await denied(cookies.get('operator'));

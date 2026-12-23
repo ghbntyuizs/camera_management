@@ -3,10 +3,11 @@ import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { canaryPassword, cookieOf, testAuth } from './auth.mjs';
 
-export async function authApi({ test, docker, args, env, root }) {
+export async function authApi({ test, docker, args, env, root, audit, group = false }) {
   const initial = canaryPassword(), replacement = canaryPassword(), wrong = canaryPassword();
-  const auth = testAuth({ args, env, root, ip: '198.51.100.34' });
+  const auth = testAuth({ args, env, root, ip: '198.51.100.34', audit });
   const query = auth.sql;
+  for (const secret of [initial, replacement, wrong]) audit?.secret(secret);
   const base = 'http://127.0.0.1:' + env.TEST_BACKEND_PORT;
   try {
     async function request(route, { method = 'GET', body, cookie, origin, expected, code, headers = {} } = {}) {
@@ -28,7 +29,7 @@ export async function authApi({ test, docker, args, env, root }) {
     auth.provision('test-victim', 'viewer', { password: initial });
     auth.disableUser('test-inactive');
 
-    await test('L2 Sai mật khẩu, tên lạ, tài khoản tắt và CSRF', async () => {
+    await test('G8/L2 Sai mật khẩu, tên lạ, tài khoản tắt và CSRF', async () => {
       const cases = [['test-auth-fixture', wrong], ['test-unknown', wrong], ['test-inactive', initial]];
       const times = [];
       for (const [username, secret] of cases) {
@@ -38,12 +39,14 @@ export async function authApi({ test, docker, args, env, root }) {
         assert.equal(value.message, 'Sai tài khoản hoặc mật khẩu.');
       }
       assert(Math.max(...times) / Math.max(1, Math.min(...times)) < 10, 'Thời gian thử phải cùng bậc độ lớn');
+      const before = query('SELECT count(*) FROM sessions');
       await login('test-auth-fixture', initial, 403, 'FORBIDDEN', { origin: 'https://unrelated.invalid' });
       await login('test-auth-fixture', initial, 400, 'JSON_REQUIRED', { headers: { 'content-type': 'text/plain' } });
+      assert.equal(query('SELECT count(*) FROM sessions'), before);
       return '3 phản hồi 401 giống nhau · ' + times.join('/') + ' ms · Origin lạ 403';
     });
 
-    await test('L2 Cookie, lưu hash và thu hồi phiên', async () => {
+    await test('G4–G5/L2 Cookie, lưu hash và thu hồi phiên', async () => {
       const first = await login('  TEST-AUTH-FIXTURE  ', initial, 200, undefined, { origin: base });
       const second = await login('test-auth-fixture', initial);
       const a = cookieOf(first.response), b = cookieOf(second.response);
@@ -51,6 +54,10 @@ export async function authApi({ test, docker, args, env, root }) {
       for (const flag of ['HttpOnly', 'SameSite=Strict', 'Path=/']) assert(first.response.headers.get('set-cookie').includes(flag));
       assert.deepEqual(Object.keys(first.value).sort(), ['expires_at', 'user']);
       assert.deepEqual(Object.keys(first.value.user).sort(), ['display_name', 'id', 'must_change_password', 'role', 'username']);
+      if (group) {
+        assert(/; Secure(?:;|$)/.test(first.response.headers.get('set-cookie')));
+        assert(/Max-Age=3600(?:;|$)/.test(first.response.headers.get('set-cookie')));
+      }
       const duration = Date.parse(first.value.expires_at) - Date.now();
       assert(duration > 3500000 && duration <= 3600000, 'Phiên phải dùng thời hạn riêng của tài khoản');
       const hash = createHash('sha256').update(a.slice('camera_session='.length)).digest('hex');
@@ -73,11 +80,14 @@ export async function authApi({ test, docker, args, env, root }) {
       const expired = createHash('sha256').update(third.slice('camera_session='.length)).digest('hex');
       query(`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash='${expired}'`);
       await request('verify', { cookie: third, expected: 401 });
-      assert(query("SELECT count(*) FROM auth_events WHERE type IN ('logout','password_changed')") === '2');
+      const active = cookieOf((await login('test-auth-fixture', replacement)).response);
+      auth.disableUser('test-auth-fixture');
+      await request('verify', { cookie: active, expected: 401 });
+      query("UPDATE users SET is_active=true WHERE username='test-auth-fixture'");
       return '2 token riêng · SHA-256 · cookie đúng cờ · phiên thu hồi và hết hạn trả 401';
     });
 
-    await test('L2 Khóa lần thứ năm và tự mở khóa sau Retry-After', async () => {
+    await test('G3/L2 Khóa lần thứ năm và tự mở khóa sau Retry-After', async () => {
       let retry = 0;
       for (let count = 1; count <= 5; count++) {
         const expected = count < 5 ? 401 : 429;
@@ -88,22 +98,25 @@ export async function authApi({ test, docker, args, env, root }) {
       }
       assert(retry >= 59 && retry <= 60);
       await login('test-victim', initial, 429, 'RATE_LIMITED');
-      await sleep(retry * 1000 + 250);
+      if (group) query("UPDATE users SET locked_until=now()-interval '1 second' WHERE username='test-victim'");
+      else await sleep(retry * 1000 + 250);
       await login('test-victim', initial);
-      await login('test-unknown-lock', wrong, 429, 'RATE_LIMITED').then(({ response }) => {
+      if (!group) await login('test-unknown-lock', wrong, 429, 'RATE_LIMITED').then(({ response }) => {
         assert(Number(response.headers.get('retry-after')) >= 119);
       });
+      if (group) return 'Tên thật và tên lạ khóa lần 5 · Retry-After · SQL mở khóa thành công';
       return 'tên thật và tên lạ cùng khóa lần 5 · tự mở sau 60 giây · lần kế tiếp của tên lạ khóa 120 giây';
     });
 
-    await test('L2 Giới hạn IP trực tiếp và kiểm tra log', async () => {
-      query("UPDATE auth_events SET created_at = now() - interval '11 minutes' WHERE type='login_failed'");
+    await test('G3/L2 Giới hạn IP trực tiếp và kiểm tra log', async () => {
+      query("UPDATE auth_events SET created_at = now() - interval '11 minutes' WHERE type='login_failed' AND ip='198.51.100.34'");
       for (let i = 1; i <= 20; i++) {
         await login('test-ip-' + i, wrong, i === 20 ? 429 : 401, i === 20 ? 'RATE_LIMITED' : 'INVALID_CREDENTIALS');
       }
       const { response } = await login('test-auth-fixture', replacement, 429, 'RATE_LIMITED');
       assert(Number(response.headers.get('retry-after')) > 0);
-      assert(query("SELECT count(DISTINCT ip) FROM auth_events WHERE type='login_failed' AND created_at > now() - interval '10 minutes'") === '1');
+      assert(query("SELECT count(*) FROM auth_events WHERE type='login_failed' AND ip='198.51.100.34' AND created_at > now() - interval '10 minutes'") === '20');
+      if (group) await login('test-auth-fixture', replacement, 200, undefined, { headers: { 'X-Forwarded-For': '198.51.100.35' } });
       const log = docker('logs', '--no-color', 'backend', 'frontend', 'postgres');
       assert([initial, replacement, wrong].every(secret => !log.includes(secret)), 'Log chứa dữ liệu thử nhạy cảm');
       return '20 lần sai trong 10 phút · cùng IP thử nghiệm · 0 mật khẩu thử trong log';

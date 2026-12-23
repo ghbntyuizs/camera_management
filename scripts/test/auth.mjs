@@ -9,7 +9,7 @@ const literal = value => "'" + value.replaceAll("'", "''") + "'";
 export const canaryPassword = () => 'CANARY-' + randomBytes(20).toString('hex') + '@:/#%ệ';
 export const cookieOf = response => response.headers.get('set-cookie')?.split(';', 1)[0];
 
-export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.TEST_BACKEND_PORT, ip }) {
+export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.TEST_BACKEND_PORT, ip, audit }) {
   const address = new URL(backend);
   assert(address.protocol === 'http:' && address.hostname === '127.0.0.1' && address.port === String(env.TEST_BACKEND_PORT));
   const project = args[args.indexOf('-p') + 1];
@@ -19,6 +19,10 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
   const passwords = new Map();
   const sessions = new Map();
   const inFlight = new Map();
+  function attachAudit(observer) {
+    audit = observer;
+    for (const password of passwords.values()) audit.secret(password);
+  }
 
   function docker(command, input) {
     try {
@@ -42,6 +46,7 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
     const where = checkedName(name);
     assert(roles.includes(role));
     assert(/^\d{1,4}$/.test(hours));
+    audit?.secret(password);
     passwords.set(name, password);
     const exists = sql(`SELECT count(*) FROM users WHERE username=${where}`) === '1';
     const command = exists
@@ -65,7 +70,7 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
   function request(path, init = {}) {
     assert(path.startsWith('/') && !path.startsWith('//'));
     const headers = new Headers(init.headers);
-    headers.set('X-Forwarded-For', typeof ip === 'function' ? ip() : ip);
+    if (!headers.has('X-Forwarded-For')) headers.set('X-Forwarded-For', typeof ip === 'function' ? ip() : ip);
     return fetch(backend + path, { signal: AbortSignal.timeout(15000), ...init, headers });
   }
   function login(name, password, headers) {
@@ -86,6 +91,7 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
   async function changePasswordAs(role) {
     const name = 'test-' + role;
     const next = canaryPassword();
+    audit?.secret(next);
     const response = await fetchAs(role, '/auth/change-password', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ current_password: passwords.get(name), new_password: next }),
@@ -93,7 +99,7 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
     if (response.ok) passwords.set(name, next);
     return response;
   }
-  async function loginForm(browser, until, role) {
+  async function loginForm(browser, until, role, { invalidPassword, keyboard = false } = {}) {
     const username = 'test-' + role;
     assert(passwords.has(username), 'Chưa tạo tài khoản thử');
     let forwarded;
@@ -117,19 +123,38 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
     });
     try {
       await browser.call('Fetch.enable', { patterns: [{ urlPattern: '*/api/auth/login' }] });
-      await until(() => browser.read("!!document.querySelector('[data-testid=login-username]')").catch(() => false), 'form đăng nhập');
-      const values = { 'login-username': username, 'login-password': passwords.get(username) };
-      assert(await browser.read(`(() => {
-        for (const [id, value] of Object.entries(${JSON.stringify(values)})) {
-          const input = document.querySelector('[data-testid=' + id + ']');
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
-          input.dispatchEvent(new Event('input', { bubbles: true }));
+      await until(() => browser.read(`location.hash === '#/login' &&
+        !!document.querySelector('[data-testid=login-submit]:enabled')`).catch(() => false), 'form đăng nhập');
+      const values = { 'login-username': username, 'login-password': invalidPassword ?? passwords.get(username) };
+      if (keyboard) {
+        for (const [id, value] of Object.entries(values)) {
+          await browser.read(`(() => {
+            const input = document.querySelector('[data-testid=${id}]');
+            input.focus();
+            input.select();
+            return true;
+          })()`);
+          await browser.call('Input.insertText', { text: value });
         }
-        return true;
-      })()`), 'Không nhập được biểu mẫu');
-      await browser.read("document.querySelector('[data-testid=login-submit]').click()");
+        assert(await browser.read(`(() => {
+          const button = document.querySelector('[data-testid=login-submit]:enabled');
+          if (!button?.form.checkValidity()) return false;
+          button.form.requestSubmit(button);
+          return true;
+        })()`), 'Biểu mẫu đăng nhập chưa hợp lệ');
+      } else {
+        assert(await browser.read(`(() => {
+          for (const [id, value] of Object.entries(${JSON.stringify(values)})) {
+            const input = document.querySelector('[data-testid=' + id + ']');
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          return true;
+        })()`), 'Không nhập được biểu mẫu');
+        await browser.read("document.querySelector('[data-testid=login-submit]').click()");
+      }
       await until(() => Boolean(forwarded), 'biểu mẫu gửi yêu cầu đăng nhập');
-      assert.equal(await forwarded, 200, 'Đăng nhập từ Chromium thất bại');
+      assert.equal(await forwarded, invalidPassword ? 401 : 200, 'Đăng nhập từ Chromium thất bại');
     } finally {
       stop();
       await browser.call('Fetch.disable');
@@ -189,6 +214,6 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
     }
     throw new Error('Backend thử nghiệm chưa sẵn sàng sau restart.');
   }
-  return { setupTestUsers, cleanupTestUsers, provision, request, login, loginAs, changePasswordAs, loginForm, sessionCookie, fetchAs, browserContext, sql,
+  return { attachAudit, setupTestUsers, cleanupTestUsers, provision, request, login, loginAs, changePasswordAs, loginForm, sessionCookie, fetchAs, browserContext, sql,
     forceExpire, setRole, disableUser, restartBackend };
 }
