@@ -34,7 +34,7 @@ export async function statusTests({ test, docker, api, until, env, signal, publi
   await test('F1 Mất tín hiệu, hồi phục và gián đoạn ngắn', async () => {
     docker('up', '-d', '--build', 'fixture-state');
     await until(ready, 'publisher FFmpeg cam12');
-    const camera = await create('T8.7 F publisher');
+    const camera = await create('test-f publisher');
     try {
       await until(async () => await status(camera.id) === 'online', 'camera thử online');
       const beforeOffline = await count(camera.id, 'offline');
@@ -88,7 +88,7 @@ export async function statusTests({ test, docker, api, until, env, signal, publi
   const stable = await test('F2 Camera tắt và restart backend', async () => {
     docker('exec', '-T', 'backend', 'npm', 'run', 'seed');
     await until(seededOnline, '10 camera seed online', 60000);
-    const disabled = await create('T8.7 F disabled', false);
+    const disabled = await create('test-f disabled', false);
     try {
       const baseline = (await api('/events?type=offline')).total;
       trace('DELETE');

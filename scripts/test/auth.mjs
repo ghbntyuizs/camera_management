@@ -65,12 +65,75 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
   function request(path, init = {}) {
     assert(path.startsWith('/') && !path.startsWith('//'));
     const headers = new Headers(init.headers);
-    headers.set('X-Forwarded-For', ip);
+    headers.set('X-Forwarded-For', typeof ip === 'function' ? ip() : ip);
     return fetch(backend + path, { signal: AbortSignal.timeout(15000), ...init, headers });
   }
   function login(name, password, headers) {
     return request('/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify({ username: name, password }) });
+  }
+  async function loginAs(role) {
+    const name = 'test-' + role;
+    assert(passwords.has(name), 'Chưa tạo tài khoản thử');
+    const response = await login(name, passwords.get(name));
+    if (response.ok) {
+      const cookie = cookieOf(response);
+      assert(cookie?.startsWith('camera_session='), 'Thiếu cookie phiên');
+      sessions.set(name, cookie);
+    }
+    return response;
+  }
+  async function changePasswordAs(role) {
+    const name = 'test-' + role;
+    const next = canaryPassword();
+    const response = await fetchAs(role, '/auth/change-password', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ current_password: passwords.get(name), new_password: next }),
+    });
+    if (response.ok) passwords.set(name, next);
+    return response;
+  }
+  async function loginForm(browser, until, role) {
+    const username = 'test-' + role;
+    assert(passwords.has(username), 'Chưa tạo tài khoản thử');
+    let forwarded;
+    const stop = browser.observe((method, event) => {
+      if (method !== 'Fetch.requestPaused') return;
+      // Chuyển riêng yêu cầu của biểu mẫu vào API loopback để tránh dùng hạn mức nginx.
+      forwarded = (async () => {
+        try {
+          const response = await request('/auth/login', {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: event.request.postData,
+          });
+          const headers = [...response.headers].filter(([name]) => ['content-type', 'set-cookie'].includes(name));
+          await browser.call('Fetch.fulfillRequest', { requestId: event.requestId, responseCode: response.status,
+            responseHeaders: headers.map(([name, value]) => ({ name, value })),
+            body: Buffer.from(await response.arrayBuffer()).toString('base64') });
+          return response.status;
+        } catch {
+          return 0;
+        }
+      })();
+    });
+    try {
+      await browser.call('Fetch.enable', { patterns: [{ urlPattern: '*/api/auth/login' }] });
+      await until(() => browser.read("!!document.querySelector('[data-testid=login-username]')").catch(() => false), 'form đăng nhập');
+      const values = { 'login-username': username, 'login-password': passwords.get(username) };
+      assert(await browser.read(`(() => {
+        for (const [id, value] of Object.entries(${JSON.stringify(values)})) {
+          const input = document.querySelector('[data-testid=' + id + ']');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        return true;
+      })()`), 'Không nhập được biểu mẫu');
+      await browser.read("document.querySelector('[data-testid=login-submit]').click()");
+      await until(() => Boolean(forwarded), 'biểu mẫu gửi yêu cầu đăng nhập');
+      assert.equal(await forwarded, 200, 'Đăng nhập từ Chromium thất bại');
+    } finally {
+      stop();
+      await browser.call('Fetch.disable');
+    }
   }
   async function sessionCookie(role) {
     assert(Object.hasOwn(users, role), 'Vai trò thử không hợp lệ');
@@ -79,14 +142,10 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
     if (existing) return existing;
     if (!inFlight.has(name)) {
       const pending = (async () => {
-        assert(passwords.has(name), 'Chưa tạo tài khoản thử');
-        const response = await login(name, passwords.get(name));
+        const response = await loginAs(role);
         assert.equal(response.status, 200, 'Không đăng nhập được ' + name);
-        const cookie = cookieOf(response);
-        assert(cookie?.startsWith('camera_session='), 'Thiếu cookie phiên');
         await response.body?.cancel();
-        sessions.set(name, cookie);
-        return cookie;
+        return sessions.get(name);
       })().finally(() => inFlight.delete(name));
       inFlight.set(name, pending);
     }
@@ -105,9 +164,10 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
   }
   async function browserContext(browser, role) {
     const token = (await sessionCookie(role)).slice('camera_session='.length);
-    await browser.call('Network.setCookie', {
+    const { success } = await browser.call('Network.setCookie', {
       name: 'camera_session', value: token, url: backend, path: '/', httpOnly: true, sameSite: 'Strict',
     });
+    assert(success, 'Chromium không lưu được cookie phiên');
   }
   function forceExpire(token) {
     const hash = createHash('sha256').update(token.replace(/^camera_session=/, '')).digest('hex');
@@ -129,6 +189,6 @@ export function testAuth({ args, env, root, backend = 'http://127.0.0.1:' + env.
     }
     throw new Error('Backend thử nghiệm chưa sẵn sàng sau restart.');
   }
-  return { setupTestUsers, cleanupTestUsers, provision, request, login, sessionCookie, fetchAs, browserContext, sql,
+  return { setupTestUsers, cleanupTestUsers, provision, request, login, loginAs, changePasswordAs, loginForm, sessionCookie, fetchAs, browserContext, sql,
     forceExpire, setRole, disableUser, restartBackend };
 }

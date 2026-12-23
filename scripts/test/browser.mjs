@@ -22,7 +22,7 @@ export async function reservePorts(count) {
   }
 }
 
-export async function startBrowser(base, until, route = '#/') {
+export async function startBrowser(base, until, route = '#/', { beforeNavigate } = {}) {
   const configured = process.env.CAMERA_TEST_BROWSER;
   const windows = [
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -100,6 +100,7 @@ export async function startBrowser(base, until, route = '#/') {
       width: 1440, height: 2100, deviceScaleFactor: 1, mobile: false,
     });
     const navigate = route => call('Page.navigate', { url: base + '/' + route });
+    await beforeNavigate?.({ call });
     await navigate(route);
     const sample = () => read(`Array.from(document.querySelectorAll('.camera-card'), card => {
       const video = card.querySelector('video');

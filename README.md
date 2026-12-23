@@ -242,6 +242,10 @@ Chạy `node scripts/test/run.mjs --auth-data` để kiểm tra migration và CL
 
 Chạy `node scripts/test/run.mjs --auth-api` để kiểm tra đăng nhập, cookie phiên, giới hạn đăng nhập và thu hồi phiên trực tiếp trên cổng backend loopback của project thử. Phép thử giới hạn nginx được dành cho G13.
 
+Nhóm A–F tự tạo tài khoản `test-*` trong PostgreSQL của project Compose thử nghiệm. Tài khoản vận hành thêm và sửa dữ liệu. Tài khoản quản trị thực hiện thao tác xóa. Chromium dùng cookie phiên và nhóm C đăng nhập qua biểu mẫu thật. Bộ chạy thu hồi phiên bằng cách xóa các tài khoản thử đã tạo và dọn project sau khi kết thúc.
+
+Chạy `node scripts/test/run.mjs --contract=camera-api-contract.json` để xuất hợp đồng API. Tệp gồm tập route và phản hồi của phiên quản trị, kể cả `/auth/*`, cùng hai phản hồi camera của người xem để đối chiếu các trường bị ẩn. Bộ chạy loại thông tin phiên khỏi tệp chụp.
+
 Chạy `node scripts/test/permissions-docker.mjs --helper-check --realtime` để kiểm thử helper xác thực L6.1 cùng ma trận quyền và socket. Helper `scripts/test/auth.mjs` tạo các tài khoản `test-*` bằng CLI qua stdin, quản lý cookie theo vai trò và dọn đúng các tài khoản nó đã tạo hoặc đặt lại trong project thử.
 
 Lưới **Giám sát** và bảng **Danh sách** cập nhật trạng thái qua Socket.IO, namespace `/realtime` trên đường dẫn nginx `/socket.io/`. Chấm xanh là trực tuyến, đỏ là mất kết nối, vàng là đang kết nối và xám là đã tắt hoặc chưa xác định. Ô camera mất kết nối hiển thị thời điểm cuối cùng thấy camera. Nếu backend tạm dừng, trang giữ dữ liệu gần nhất và tự thử lại.
@@ -277,7 +281,7 @@ npm --prefix frontend test
 
 Các test chạy cục bộ và bao phủ mã hóa AES-256-GCM, giữ mật khẩu khi sửa, từ chối dữ liệu mã hóa bị thay đổi, cùng mẫu URL RTSP của Tapo, Hikvision, Dahua và Imou.
 
-Mở Docker Desktop và chạy một lệnh từ thư mục gốc để kiểm thử tích hợp các nhóm A–F.
+Sau khi cài gói backend bằng `npm --prefix backend ci`, mở Docker Desktop và chạy một lệnh từ thư mục gốc để kiểm thử tích hợp các nhóm A–F.
 
 ```sh
 node scripts/test/run.mjs

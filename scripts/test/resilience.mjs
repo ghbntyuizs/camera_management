@@ -88,7 +88,7 @@ export async function resilience({ test, docker, api, until, base, env, startBro
   try {
     if (!await test('A0 Seed 10 camera và mở lưới Chrome', async () => {
       docker('exec', '-T', 'backend', 'npm', 'run', 'seed');
-      const cameras = await api('/cameras');
+      const cameras = await api('/cameras', { role: 'operator' });
       assert.equal(cameras.length, 10);
       assert(cameras.every(camera => camera.enabled && camera.has_sub_stream));
       expectedPaths = cameras.flatMap(({ stream_path }) => [stream_path + '_main', stream_path + '_sub']).sort();

@@ -3,7 +3,6 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { startBrowser } from './browser.mjs';
 
 const observe = `(() => {
   if (window.MeasuredPeer) return;
@@ -67,7 +66,7 @@ const readClock = `(() => {
   return { clock: new Date(epoch).toISOString(), sampledAt: new Date(sampledAt).toISOString(), minMs: Math.max(0, age-1000), maxMs: age };
 })()`;
 
-export async function video({ test, docker, api, until, base, env, engine, measureLoad = true, loadOnly = false, readersOnly = false }) {
+export async function video({ test, docker, api, until, base, env, startBrowser, engine, measureLoad = true, loadOnly = false, readersOnly = false }) {
   let browser;
   let camera;
   let readerCamera;
@@ -113,11 +112,11 @@ export async function video({ test, docker, api, until, base, env, engine, measu
   try {
     if (!await test('E0 Seed và phát 10 camera', async () => {
       docker('exec', '-T', 'backend', 'npm', 'run', 'seed');
-      const cameras = await api('/cameras');
+      const cameras = await api('/cameras', { role: 'operator' });
       camera = cameras.find(item => item.name === 'Camera giả 1');
       readerCamera = cameras.find(item => item.name === 'Camera giả 2');
       assert(camera && readerCamera && cameras.length === 10);
-      browser = await startBrowser(base, until, measureLoad ? '#/' : '#/manage');
+      browser = await startBrowser(base, until, measureLoad ? '#/' : '#/manage', measureLoad ? 'viewer' : 'operator');
       if (!measureLoad) return '10 camera seed · trình duyệt đã mở';
       const playback = await requireGrid();
       return `10/10 đang phát · ${playback.webrtc} WebRTC · ${10 - playback.webrtc} HLS`;
@@ -186,7 +185,7 @@ export async function video({ test, docker, api, until, base, env, engine, measu
         '[f=rtsp:rtsp_transport=tcp]rtsp://mediamtx:8554/cam11_main|[f=rtsp:rtsp_transport=tcp]rtsp://mediamtx:8554/cam11_sub');
       await until(async () => (await path('cam11_main')).ready && (await path('cam11_sub')).ready, 'publisher đồng hồ', 12000);
       clock = await api('/cameras', { method: 'POST', expected: 201, body: {
-        name: 'Đồng hồ T8.7 E2', brand: 'fake', rtsp_main_url: 'rtsp://mediamtx:8554/cam11_main',
+        name: 'test-e-clock', brand: 'fake', rtsp_main_url: 'rtsp://mediamtx:8554/cam11_main',
         rtsp_sub_url: 'rtsp://mediamtx:8554/cam11_sub',
       } });
       const artifacts = await mkdtemp(join(tmpdir(), 'camera-t87-clock-'));
@@ -258,7 +257,7 @@ export async function video({ test, docker, api, until, base, env, engine, measu
       const mainPublisher = 'cam2_main';
       const subPublisher = 'cam2_sub';
       await browser.close();
-      browser = await startBrowser(base, until, '#/manage');
+      browser = await startBrowser(base, until, '#/manage', 'operator');
       await until(() => closed(sub, subPublisher), 'luồng nhẹ đã đóng trước khi đo', 30000);
       await go('#/');
       await until(() => live(sub), 'luồng nhẹ đã mở');

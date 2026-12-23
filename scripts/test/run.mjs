@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { startBrowser, reservePorts } from './browser.mjs';
+import { createRequire } from 'node:module';
+import { testAuth } from './auth.mjs';
+import { startBrowser as openBrowser, reservePorts } from './browser.mjs';
 import { resilience } from './resilience.mjs';
 import { crud } from './crud.mjs';
 import { connectionForm } from './connection-form.mjs';
@@ -56,6 +58,15 @@ const canary = 'CANARY-pw-7f3a@/:#%';
 const credential = { username: 'tester', password: canary };
 const auth = 'fixture-auth:8554/live';
 let base;
+let testSession;
+let testGroup = 0;
+const WebSocket = createRequire(new URL('../../backend/package.json', import.meta.url))('ws');
+
+async function startBrowser(base, until, route = '#/', role = 'viewer') {
+  return openBrowser(base, until, route, {
+    beforeNavigate: browser => testSession.browserContext(browser, role),
+  });
+}
 let failures = 0;
 let passed = 0;
 
@@ -94,8 +105,9 @@ async function until(check, label, timeout = 20000) {
   throw new Error(`Quá hạn ${timeout} ms · ${label}`);
 }
 
-async function api(path, { method = 'GET', body, expected = 200 } = {}) {
-  const res = await fetch(base + '/api' + path, {
+async function api(path, { method = 'GET', body, expected = 200, role = method === 'DELETE' ? 'admin' : method === 'GET' ? 'viewer' : 'operator' } = {}) {
+  const send = path === '/health' ? testSession.request : testSession.fetchAs.bind(null, role);
+  const res = await send(path, {
     method, headers: body ? { 'content-type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.any([cancelled.signal, AbortSignal.timeout(18000)]),
@@ -223,10 +235,10 @@ function assertNoProbes() {
   assert.equal(docker('exec', '-T', 'backend', 'node', '-e', inspect), '0', 'MediaMTX còn path probe_');
 }
 
-function realtime() {
+async function realtime() {
   const url = new URL('/socket.io/?EIO=4&transport=websocket', base);
   url.protocol = 'ws:';
-  const socket = new WebSocket(url);
+  const socket = new WebSocket(url, { headers: { Cookie: await testSession.sessionCookie('viewer') } });
   const events = [];
   let connected = false;
   socket.onmessage = ({ data }) => {
@@ -249,7 +261,7 @@ function managedPath(path) {
 }
 
 async function lifecycle() {
-  const stream = realtime();
+  const stream = await realtime();
   let camera;
   const status = async () => (await api('/cameras/' + camera.id)).status;
   const count = async type => (await api(`/events?cameraId=${camera.id}&type=${type}`)).total;
@@ -257,7 +269,7 @@ async function lifecycle() {
     if (!await test('Thêm camera và Socket.IO qua nginx', async () => {
       await until(stream.connected, 'kết nối namespace /realtime', 5000);
       camera = await api('/cameras', { method: 'POST', expected: 201, body: {
-        name: 'Fixture T8.7', brand: 'other', rtsp_main_url: 'rtsp://' + auth, ...credential,
+        name: 'test-a-fixture', brand: 'other', rtsp_main_url: 'rtsp://' + auth, ...credential,
       } });
       await until(async () => await status() === 'online' && stream.received('camera:status', camera.id, 'online'), 'camera online');
       assert(stream.received('camera:added', camera.id));
@@ -297,7 +309,7 @@ async function lifecycle() {
     });
 
     await test('Sửa, tắt và xóa camera', async () => {
-      await api('/cameras/' + camera.id, { method: 'PATCH', body: { name: 'Fixture T8.7 đổi tên' } });
+      await api('/cameras/' + camera.id, { method: 'PATCH', body: { name: 'test-a-fixture đổi tên' } });
       await until(() => stream.received('camera:updated', camera.id), 'camera:updated', 5000);
       await api('/cameras/' + camera.id + '/enabled', { method: 'PATCH', body: { enabled: false } });
       assert.equal(await status(), 'unknown');
@@ -337,6 +349,9 @@ try {
     const address = docker('port', 'frontend', '80');
     assert.match(address, /^127\.0\.0\.1:\d+$/);
     base = 'http://' + address;
+    testSession = testAuth({ args, env, root, ip: () => '198.51.100.' + (100 + testGroup) });
+    if (onlyAuthData) return `${project} · cổng ${address.split(':').pop()} · PostgreSQL sẵn sàng`;
+    testSession.setupTestUsers();
     await until(async () => {
       try {
         return (await diagnose(auth, credential)).code === 'OK'
@@ -350,8 +365,12 @@ try {
   });
   if (ready) {
     if (onlyAuthApi) await authApi({ test, docker, args, env, root });
-    if (onlyAuthData) await authData({ test, docker, api, args, env, root, until });
-    if (contract) await test('Đối chiếu route và phản hồi API', () => apiContract({ base, docker, destination: contract }));
+    if (onlyAuthData) {
+      await authData({ test, docker, api, args, env, root, until });
+      if (onlyGroupA || onlyGroupB || onlyGroupC || onlyGroupD || onlyGroupE || onlyGroupF ||
+          onlyTargetsUi || measureHealth || contract) testSession.setupTestUsers();
+    }
+    if (contract) await test('Đối chiếu route và phản hồi API', () => apiContract({ auth: testSession, destination: contract }));
     if (measureHealth) await healthBenchmark({
       test, docker, api, until, env, signal: cancelled.signal,
       engine: async (...command) => {
@@ -360,32 +379,52 @@ try {
       },
     });
     if (allGroups || onlyGroupC) {
+      testGroup = 3;
       await diagnostics();
-      await connectionForm({ test, docker, api, until, base, startBrowser, auth, credential, checkRedaction, assertNoProbes });
+      await connectionForm({ test, docker, api, until, base, startBrowser: openBrowser, loginForm: testSession.loginForm, auth, credential, checkRedaction, assertNoProbes });
     }
     if (allGroups || onlyGroupA) {
+      testGroup = 1;
       if (!restartServices.length && !measureHealth) await lifecycle();
       await resilience({ test, docker, api, until, base, env, startBrowser, restartServices });
     }
-    if (allGroups || onlyGroupB) await crud({ test, docker, api, until, base, auth, credential, checkRedaction });
-    if (allGroups || onlyTargetsUi) await targetsUi({ test, api, until, base, startBrowser });
-    if (allGroups || onlyGroupD) await encryption({ test, docker, args, env, root, api, base, auth, credential });
-    if (allGroups || onlyGroupE) await video({
-      test, docker, api, until, base, env,
-      measureLoad: !process.argv.includes('--skip-video-load') && !process.argv.includes('--video-readers-only'),
-      loadOnly: process.argv.includes('--video-load-only'), readersOnly: process.argv.includes('--video-readers-only'),
-      engine: (...command) => execFileSync('docker', command, { cwd: root, env, encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'], timeout: 25000 }).trim(),
-    });
-    if (allGroups || onlyGroupF) await statusTests({
-      test, docker, api, until, env, signal: cancelled.signal,
-      publisherOnly,
-    });
+    if (allGroups || onlyGroupB) {
+      testGroup = 2;
+      await crud({ test, docker, api, until, fetchAs: testSession.fetchAs, auth, credential, checkRedaction });
+    }
+    if (allGroups || onlyTargetsUi) await targetsUi({ test, api, until, base, startBrowser, browserContext: testSession.browserContext });
+    if (allGroups || onlyGroupD) {
+      testGroup = 4;
+      await encryption({ test, docker, args, env, root, api, fetchAs: testSession.fetchAs, auth, credential });
+    }
+    if (allGroups || onlyGroupE) {
+      testGroup = 5;
+      await video({
+        test, docker, api, until, base, env, startBrowser,
+        measureLoad: !process.argv.includes('--skip-video-load') && !process.argv.includes('--video-readers-only'),
+        loadOnly: process.argv.includes('--video-load-only'), readersOnly: process.argv.includes('--video-readers-only'),
+        engine: (...command) => execFileSync('docker', command, { cwd: root, env, encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'], timeout: 25000 }).trim(),
+      });
+    }
+    if (allGroups || onlyGroupF) {
+      testGroup = 6;
+      await statusTests({
+        test, docker, api, until, env, signal: cancelled.signal,
+        publisherOnly,
+      });
+    }
   }
 } catch (error) {
   failures++;
   console.error('FAIL bộ chạy · ' + error.message);
 } finally {
+  try {
+    testSession?.cleanupTestUsers();
+  } catch (error) {
+    failures++;
+    console.error('FAIL dọn tài khoản thử · ' + error.message);
+  }
   try {
     docker('down', '--volumes', '--rmi', 'local');
     console.log(`PASS dọn tài nguyên · ${project}`);

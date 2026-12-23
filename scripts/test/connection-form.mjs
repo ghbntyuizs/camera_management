@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 
-export async function connectionForm({ test, docker, api, until, base, startBrowser, auth, credential, checkRedaction, assertNoProbes }) {
+export async function connectionForm({ test, docker, api, until, base, startBrowser, loginForm, auth, credential, checkRedaction, assertNoProbes }) {
   await test('C2 Mật khẩu qua form, PostgreSQL và MediaMTX', async () => {
-    const name = 'T8.7 C form';
+    const name = 'test-c-form';
     const browser = await startBrowser(base, until, '#/manage');
-    let stage = 'mở form';
+    let stage = 'đăng nhập qua biểu mẫu';
     try {
+      await loginForm(browser, until, 'operator');
+      stage = 'mở form';
       const click = label => browser.read(`(() => {
         const button = [...document.querySelectorAll('button')].find(item => item.textContent.trim() === ${JSON.stringify(label)});
         if (!button || button.disabled) return false;
