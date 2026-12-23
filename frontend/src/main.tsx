@@ -60,6 +60,7 @@ function CameraUnavailable({ camera, now }: { camera: Camera; now: number }) {
 }
 
 function CameraCard({ camera, visible, now }: { camera: Camera; visible: boolean; now: number }) {
+  const [playing, setPlaying] = useState(false);
   const element = useRef<HTMLElement>(null);
   const [inViewport, setInViewport] = useState(false);
   useEffect(() => {
@@ -73,12 +74,12 @@ function CameraCard({ camera, visible, now }: { camera: Camera; visible: boolean
 
   return (
     <article className="camera-card" ref={element} onDoubleClick={() => { if (camera.enabled) location.hash = cameraLink(camera); }}>
-      {!camera.enabled || camera.status === 'offline' ? <CameraUnavailable camera={camera} now={now} />
-        : <VideoPlayer cameraId={camera.id} quality="sub" active={visible && inViewport} />}
+      {!camera.enabled ? <CameraUnavailable camera={camera} now={now} />
+        : <VideoPlayer cameraId={camera.id} quality="sub" active={visible && inViewport} onPlaying={setPlaying} />}
       <div className="camera-caption">
         <div className="camera-caption-text">
           <h2>{camera.name}</h2>
-          <StatusLabel camera={camera} />
+          <StatusLabel camera={camera.enabled && playing ? { ...camera, status: 'online' } : camera} />
           <span><MapPin size={13} />{locationLabel(camera)}</span>
         </div>
         <span className={'quality-chip' + (!camera.has_sub_stream ? ' quality-main' : '')}>
@@ -93,6 +94,7 @@ function CameraCard({ camera, visible, now }: { camera: Camera; visible: boolean
 }
 
 function CameraDetail({ camera, cameras, visible, now }: { camera: Camera; cameras: Camera[]; visible: boolean; now: number }) {
+  const [playing, setPlaying] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [message, setMessage] = useState('');
@@ -170,15 +172,14 @@ function CameraDetail({ camera, cameras, visible, now }: { camera: Camera; camer
     <>
       <a className="back-link" href="#/"><ArrowLeft size={17} /> Quay lại lưới</a>
       <div className="page-heading detail-heading">
-        <div><h1>{camera.name}</h1><p><MapPin size={16} /> {locationLabel(camera)}</p><StatusLabel camera={camera} /></div>
+        <div><h1>{camera.name}</h1><p><MapPin size={16} /> {locationLabel(camera)}</p><StatusLabel camera={playing ? { ...camera, status: 'online' } : camera} /></div>
         <div className="detail-actions">
           <button className="control" onClick={snapshot}><ArrowDownToLine size={17} /> Chụp ảnh</button>
           <button className="control action-primary" onClick={() => void fullscreen()}><Maximize size={17} /> Toàn màn hình</button>
         </div>
       </div>
       <div className={'detail-frame' + (expanded ? ' detail-expanded' : '')} ref={frame}>
-        {camera.status === 'offline' ? <CameraUnavailable camera={camera} now={now} />
-          : <VideoPlayer cameraId={camera.id} quality="main" active={visible} videoRef={video} />}
+        <VideoPlayer cameraId={camera.id} quality="main" active={visible} videoRef={video} onPlaying={setPlaying} />
         {(expanded || fullscreenActive) && <button className="control exit-fullscreen" onClick={() => void fullscreen()}>
           <Minimize size={16} /> Thoát toàn màn hình
         </button>}

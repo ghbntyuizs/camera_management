@@ -238,16 +238,32 @@ export async function video({ test, docker, api, until, base, env, startBrowser,
       const elapsed = await firstFrame();
       assert(elapsed > 0);
       assert(await browser.read("document.querySelector('.detail-frame').textContent.includes('Trễ khoảng 3–10 giây')"));
+      const hlsTime = () => browser.read("document.querySelector('.detail-frame video').currentTime");
+      const before = await hlsTime();
+      await sleep(6500);
+      assert.equal(await state(detailSelector), 'hls');
+      assert(await hlsTime() > before, 'HLS phải tiếp tục phát khi WebRTC chưa khả dụng');
+      await browser.read(`window.handoffInterrupted = false;
+        window.handoffWatch = setInterval(() => {
+          const surface = document.querySelector('.detail-frame .video-surface');
+          const active = [...surface.querySelectorAll('video')].findLast(video => getComputedStyle(video).opacity !== '0');
+          if (!['hls', 'webrtc'].includes(surface.dataset.playback) || !active.videoWidth || active.readyState < 2) {
+            window.handoffInterrupted = true;
+          }
+        }, 50); true`);
+      const restoredAt = performance.now();
       await browser.read('window.RTCPeerConnection = window.MeasuredPeer; true');
-      await sleep(2000);
-      const afterRestore = await state(detailSelector);
+      await until(async () => await state(detailSelector) === 'webrtc', 'tự chuyển về WebRTC', 25000);
+      const recovered = performance.now() - restoredAt;
+      assert(await browser.read('clearInterval(window.handoffWatch); !window.handoffInterrupted'), 'Hình bị gián đoạn trong lúc chuyển');
+      assert(await browser.read("!document.querySelector('.detail-frame .delay-label')"));
       await browser.read("Object.defineProperty(document,'hidden',{ configurable:true, value:true }); document.dispatchEvent(new Event('visibilitychange')); true");
       await until(async () => await state(detailSelector) === 'paused', 'tạm dừng khi ẩn tab');
       const start = performance.now();
       await browser.read("delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); true");
       let retried;
       await until(async () => ['webrtc', 'hls'].includes(retried = await state(detailSelector)), 'có hình khi kích hoạt lại', 25000);
-      return `HLS có hình sau ${seconds(elapsed)}, có nhãn · gỡ ép: ${afterRestore} · kích hoạt lại ${retried} ${seconds(performance.now() - start)}`;
+      return `HLS có hình sau ${seconds(elapsed)} · tự về WebRTC sau ${seconds(recovered)}, không hụt hình ở mẫu 50 ms · kích hoạt lại ${retried} ${seconds(performance.now() - start)}`;
     });
 
     await test('E4 Dọn luồng nét và luồng nhẹ qua 10 vòng', async () => {
