@@ -23,7 +23,7 @@ export class RealtimeGateway implements OnGatewayInit, OnModuleDestroy {
     namespace.use((socket, next) => {
       void this.authenticate(socket).then(
         allowed => allowed ? next() : next(new Error('unauthorized')),
-        () => next(new Error('unauthorized')),
+        () => next(new Error('unavailable')),
       );
     });
     this.timer = setInterval(() => void this.validSockets(), 5000).unref();

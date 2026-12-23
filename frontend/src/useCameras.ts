@@ -20,6 +20,7 @@ export function useCameras() {
     let toastId = 0;
     let delay = 1000;
     let timer: number | undefined;
+    let socketRetry: number | undefined;
     const toastTimers = new Set<number>();
 
     function statusToasts(cameras: Camera[]) {
@@ -77,8 +78,19 @@ export function useCameras() {
     }
 
     const socket = io('/realtime', { reconnectionDelay: 1000, reconnectionDelayMax: 8000, timeout: 5000 });
+    socket.on('connect', () => {
+      window.clearTimeout(socketRetry);
+      socketRetry = undefined;
+    });
     socket.on('connect_error', error => {
-      if (error.message === 'unauthorized' && !lifetime.signal.aborted) expireSession();
+      if (lifetime.signal.aborted) return;
+      if (error.message === 'unauthorized') expireSession();
+      if (error.message === 'unavailable' && socketRetry === undefined) {
+        socketRetry = window.setTimeout(() => {
+          socketRetry = undefined;
+          if (!lifetime.signal.aborted) socket.connect();
+        }, 2000);
+      }
     });
     // Đợi bắt tay lại để socket bị thu hồi báo unauthorized trước một lần gọi API do chính việc ngắt socket.
     for (const event of ['connect', 'camera:status', 'camera:added', 'camera:updated', 'camera:deleted', 'locations:changed']) {
@@ -90,6 +102,7 @@ export function useCameras() {
       lifetime.abort();
       socket.disconnect();
       window.clearTimeout(timer);
+      window.clearTimeout(socketRetry);
       for (const timeout of toastTimers) window.clearTimeout(timeout);
     };
   }, []);

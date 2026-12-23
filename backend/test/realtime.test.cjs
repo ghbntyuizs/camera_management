@@ -9,10 +9,12 @@ test('Socket chia sẻ phiên HTTP và chỉ gửi trạng thái tới phiên c�
   const validToken = randomBytes(32).toString('base64url');
   const forcedToken = randomBytes(32).toString('base64url');
   let active = true;
+  let databaseAvailable = true;
   let authorize;
   const namespace = { sockets: new Map(), use(middleware) { authorize = middleware; } };
   const gateway = new RealtimeGateway({
     async find(token) {
+      if (!databaseAvailable) throw new Error('Cơ sở dữ liệu đang tạm dừng.');
       if (token === forcedToken) return { id: 'forced', user: { must_change_password: true } };
       if (token === validToken && active) return { id: 'valid', user: { must_change_password: false } };
     },
@@ -39,6 +41,9 @@ test('Socket chia sẻ phiên HTTP và chỉ gửi trạng thái tới phiên c�
     assert.equal((await check(client(forcedToken))).message, 'unauthorized');
     assert.equal((await check(client(validToken, 'https://other.invalid'))).message, 'unauthorized');
     const socket = client(validToken, 'http://127.0.0.1:5173');
+    databaseAvailable = false;
+    assert.equal((await check(socket)).message, 'unavailable');
+    databaseAvailable = true;
     assert.equal(await check(socket), undefined);
     namespace.sockets.set('socket', socket);
     const status = { id: 'camera', status: 'online', last_seen_at: null };
