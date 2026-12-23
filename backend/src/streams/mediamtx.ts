@@ -133,6 +133,15 @@ export class MediaMTX {
     return { success: false };
   }
 
+  async isManagedPathReady(path: string): Promise<boolean> {
+    const response = await this.request('paths/get/' + path, 'GET', undefined, true);
+    if (!response.ok) {
+      await response.body?.cancel();
+      return false;
+    }
+    return (await response.json() as { ready?: boolean }).ready === true;
+  }
+
   async checkManagedPath(path: string, checkSource?: () => Promise<boolean>): Promise<boolean | undefined> {
     const configured = async () => {
       const response = await this.request('config/paths/get/' + path, 'GET', undefined, true);
@@ -140,13 +149,7 @@ export class MediaMTX {
       return response.ok;
     };
     if (!await configured()) return undefined;
-    const state = await this.request('paths/get/' + path, 'GET', undefined, true);
-    if (state.ok) {
-      const { ready } = await state.json() as { ready?: boolean };
-      if (ready) return true;
-    } else {
-      await state.body?.cancel();
-    }
+    if (await this.isManagedPathReady(path)) return true;
     if (await (checkSource ? checkSource() : this.describe(path, 8000).then(result => result.success))) return true;
     // A MediaMTX restart or path removal is not a camera failure.
     return await configured() ? false : undefined;
