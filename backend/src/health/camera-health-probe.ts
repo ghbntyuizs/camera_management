@@ -11,11 +11,14 @@ export function healthProbeMode(value = process.env.HEALTH_PROBE_MODE ?? 'direct
 
 export async function probeCameraHealth(
   camera: Camera,
-  media: Pick<MediaMTX, 'checkManagedPath'>,
+  media: Pick<MediaMTX, 'checkManagedPath' | 'isManagedPathReady'>,
   secrets: Pick<ConnectionSecrets, 'source'>,
   mode: ReturnType<typeof healthProbeMode>,
   diagnose = diagnoseRtsp,
 ) {
+  if (camera.rtsp_sub_url && await media.isManagedPathReady(camera.stream_path + '_sub')) {
+    return { success: true, code: undefined };
+  }
   let code = 'MEDIAMTX_FAILED';
   const checkSource = mode === 'direct' ? async () => {
     const hostname = new URL(camera.rtsp_main_url).hostname.replace(/^\[|\]$/g, '');

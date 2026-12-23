@@ -2,7 +2,7 @@
 
 Demo giám sát 10 camera IP trên máy cá nhân. Dùng FFmpeg để phát lặp MP4 thành RTSP, MediaMTX để chuyển tiếp luồng, NestJS và PostgreSQL để quản lý camera, React để xem WebRTC hoặc HLS.
 
-**Chỉ chạy cục bộ. Không đưa bản demo này ra Internet.** Giao diện và API quản lý chưa có đăng nhập. Các cổng công bố chỉ lắng nghe ở địa chỉ loopback.
+**Chỉ chạy cục bộ. Không đưa bản demo này ra Internet.** Giao diện và API quản lý yêu cầu đăng nhập. Luồng video chưa được bảo vệ. **KHÔNG mở cổng 8889 và 8888 ra ngoài máy này.**
 
 ## Chạy demo trong khoảng 15 phút
 
@@ -120,7 +120,7 @@ docker compose exec backend npm run seed
 
 1. Mở [Lưới giám sát](http://127.0.0.1:5173/), cuộn qua danh sách để xem 10 camera. Lưới chỉ phát các ô đang trong màn hình. Bấm đúp một ô để xem luồng nét rồi quay lại lưới. Nếu WebRTC không kết nối được, trình phát chuyển sang HLS và hiện nhãn **Trễ ~3-10s**.
 2. Mở [Danh sách](http://127.0.0.1:5173/#/manage). Để thử thêm camera giả, chọn hãng **Camera giả** và dùng `rtsp://mediamtx:8554/cam1_main` cùng `rtsp://mediamtx:8554/cam1_sub`. Bấm **Kiểm tra kết nối**, lưu, mở lưới xem hình rồi xóa camera vừa thêm.
-3. Mở [Swagger](http://127.0.0.1:3000/api/docs/) nếu muốn gọi trực tiếp các API quản lý.
+3. Để mở [Swagger](http://127.0.0.1:3000/api/docs/) trên máy cục bộ, đặt `SWAGGER_ENABLED=true` trong `.env` rồi chạy `docker compose up -d backend`. Mặc định Swagger tắt.
 
 ## Kiểm tra từng dịch vụ
 
@@ -220,6 +220,43 @@ Các biến cấu hình nằm trong [`.env.example`](.env.example). Sau khi sử
 | `HEALTH_CONCURRENCY` | 3 | Số camera tối đa kiểm tra cùng lúc. |
 | `EVENTS_RETENTION_DAYS` | 90 | Số ngày giữ sự kiện. Backend dọn khi khởi động và mỗi ngày. |
 | `RTSP_ALLOWED_INTERNAL_HOSTS` | `mediamtx` | Danh sách hostname nội bộ được dùng cho hãng **Camera giả**. Nhiều tên phân cách bằng dấu phẩy. |
+| `AUTH_SESSION_HOURS` | `12` | Thời hạn tuyệt đối của phiên. Tài khoản có thể dùng thời hạn riêng. |
+| `AUTH_COOKIE_SECURE` | `false` | Đặt `true` khi phục vụ qua HTTPS để cookie phiên chỉ đi qua kết nối bảo mật. |
+| `AUTH_ALLOWED_ORIGINS` | Rỗng | Danh sách Origin bổ sung, phân cách bằng dấu phẩy. Các yêu cầu cùng nguồn được chấp nhận. |
+| `AUTH_EVENTS_RETENTION_DAYS` | `180` | Số ngày giữ lịch sử xác thực. Tác vụ dọn chạy hằng ngày. |
+| `SWAGGER_ENABLED` | `false` | Đặt `true` để bật giao diện và bản đặc tả Swagger. |
+
+### Tạo và quản lý tài khoản
+
+Khởi động Docker Desktop và chạy `docker compose up -d --build` từ thư mục gốc. Khi backend đã áp dụng migration, tạo quản trị viên đầu tiên bằng lệnh dưới đây. Mở [Camera Hub](http://127.0.0.1:5173/) và đăng nhập bằng tài khoản vừa tạo.
+
+```powershell
+docker compose exec backend npm run user:create -- --username admin --role admin
+docker compose exec backend npm run user:list
+docker compose exec backend npm run user:reset-password -- --username admin
+```
+
+CLI hỏi mật khẩu hai lần trên terminal và ẩn ký tự nhập. Khi tự động hóa, dùng `docker compose exec -T` và truyền đúng một dòng qua đầu vào chuẩn từ nguồn giữ bí mật. Khi đặt lại mật khẩu, CLI thu hồi các phiên hiện có của tài khoản. Tùy chọn `--generate` tạo mật khẩu 20 ký tự, in một lần ra đầu ra chuẩn và yêu cầu đổi mật khẩu ở lần đăng nhập sau. Chạy tùy chọn này trên terminal riêng. `user:create` cũng nhận `--display-name` và `--session-hours`.
+
+Chạy `node scripts/test/run.mjs --auth-data` để kiểm tra migration và CLI trên Docker Compose cô lập.
+
+Chạy `node scripts/test/run.mjs --auth-api` để kiểm tra riêng API xác thực trên cổng backend loopback của project thử.
+
+Để chạy nhóm G, dùng Node.js 24, Docker Compose và Chrome hoặc Edge. Cài gói thử một lần rồi chạy lệnh sau.
+
+```powershell
+npm --prefix backend ci
+npm --prefix frontend ci
+node scripts/test/run.mjs --group-g
+```
+
+Nhóm G dùng PostgreSQL và cổng riêng, tạo tài khoản `test-*`, kiểm tra cả trình duyệt thật rồi dọn project. Thời gian chạy gồm 65 giây chờ sau ca giới hạn nginx. Lần đầu có thể cần thêm thời gian tải image và gói npm. Xem [báo cáo đăng nhập](docs/login-report.md) để biết các ca và số đo.
+
+Nhóm A–F tự tạo tài khoản `test-*` trong PostgreSQL của project Compose thử nghiệm. Tài khoản vận hành thêm và sửa dữ liệu. Tài khoản quản trị thực hiện thao tác xóa. Chromium dùng cookie phiên và nhóm C đăng nhập qua biểu mẫu thật. Bộ chạy thu hồi phiên bằng cách xóa các tài khoản thử đã tạo và dọn project sau khi kết thúc.
+
+Chạy `node scripts/test/run.mjs --contract=camera-api-contract.json` để xuất hợp đồng API. Tệp gồm tập route và phản hồi của phiên quản trị, kể cả `/auth/*`, cùng hai phản hồi camera của người xem để đối chiếu các trường bị ẩn. Bộ chạy loại thông tin phiên khỏi tệp chụp.
+
+Chạy `node scripts/test/permissions-docker.mjs --helper-check --realtime` để kiểm thử helper xác thực L6.1 cùng ma trận quyền và socket. Helper `scripts/test/auth.mjs` tạo các tài khoản `test-*` bằng CLI qua stdin, quản lý cookie theo vai trò và dọn đúng các tài khoản nó đã tạo hoặc đặt lại trong project thử.
 
 Lưới **Giám sát** và bảng **Danh sách** cập nhật trạng thái qua Socket.IO, namespace `/realtime` trên đường dẫn nginx `/socket.io/`. Chấm xanh là trực tuyến, đỏ là mất kết nối, vàng là đang kết nối và xám là đã tắt hoặc chưa xác định. Ô camera mất kết nối hiển thị thời điểm cuối cùng thấy camera. Nếu backend tạm dừng, trang giữ dữ liệu gần nhất và tự thử lại.
 
@@ -254,7 +291,7 @@ npm --prefix frontend test
 
 Các test chạy cục bộ và bao phủ mã hóa AES-256-GCM, giữ mật khẩu khi sửa, từ chối dữ liệu mã hóa bị thay đổi, cùng mẫu URL RTSP của Tapo, Hikvision, Dahua và Imou.
 
-Mở Docker Desktop và chạy một lệnh từ thư mục gốc để kiểm thử tích hợp các nhóm A–F.
+Sau khi cài gói backend bằng `npm --prefix backend ci`, mở Docker Desktop và chạy một lệnh từ thư mục gốc để kiểm thử tích hợp các nhóm A–F.
 
 ```sh
 node scripts/test/run.mjs
@@ -274,7 +311,7 @@ Chạy riêng nhóm D với `node scripts/test/run.mjs --group-d`. Nhóm D kiể
 
 Chạy riêng nhóm E với `node scripts/test/run.mjs --group-e`. Nhóm E dùng Chromium headless và FFmpeg/ffprobe trong Docker. Nó kiểm tra passthrough, lấy mẫu CPU/RAM riêng MediaMTX mỗi 30 giây trong 5 phút khi 10 ô luồng nhẹ đang phát, đo thời gian đến khung hình đầu tiên và đọc thống kê WebRTC. Phép thử lưu CSV và ảnh hai đồng hồ vào thư mục tạm, với đường dẫn in trong kết quả. Đồng hồ khắc vào video có độ phân giải một giây. Để đo tay bằng camera điện thoại, đặt điện thoại sao cho camera thấy tay và màn hình Camera Hub cùng lúc, rồi quay cảnh vẫy tay và đối chiếu thời điểm cử động ngoài đời với hình xuất hiện trên lưới.
 
-Nhóm E cũng tắt WebRTC trong tab thử để kiểm tra HLS, bật lại rồi tạm dừng/phát để thử kết nối lại. Ca cuối kiểm tra reader và nguồn khi chuyển giữa lưới, chế độ xem nét toàn màn hình và trạng thái ẩn tab mô phỏng.
+Nhóm E tắt WebRTC trong tab thử để kiểm tra HLS, rồi bật lại để xác nhận Camera Hub tự chuyển về WebRTC khi đã có hình. HLS tiếp tục phát trong lúc thử kết nối. Ca cuối kiểm tra reader và nguồn khi chuyển giữa lưới, chế độ xem nét toàn màn hình và trạng thái ẩn tab mô phỏng.
 
 Dùng `node scripts/test/run.mjs --group-e --skip-video-load` để chạy lại E2–E4 hoặc `node scripts/test/run.mjs --group-e --video-load-only` để đo lại riêng E1.
 Dùng `node scripts/test/run.mjs --group-e --video-readers-only` để chạy riêng E4.

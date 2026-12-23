@@ -3,7 +3,6 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { startBrowser } from './browser.mjs';
 
 const observe = `(() => {
   if (window.MeasuredPeer) return;
@@ -67,7 +66,7 @@ const readClock = `(() => {
   return { clock: new Date(epoch).toISOString(), sampledAt: new Date(sampledAt).toISOString(), minMs: Math.max(0, age-1000), maxMs: age };
 })()`;
 
-export async function video({ test, docker, api, until, base, env, engine, measureLoad = true, loadOnly = false, readersOnly = false }) {
+export async function video({ test, docker, api, until, base, env, startBrowser, engine, measureLoad = true, loadOnly = false, readersOnly = false }) {
   let browser;
   let camera;
   let readerCamera;
@@ -113,11 +112,11 @@ export async function video({ test, docker, api, until, base, env, engine, measu
   try {
     if (!await test('E0 Seed và phát 10 camera', async () => {
       docker('exec', '-T', 'backend', 'npm', 'run', 'seed');
-      const cameras = await api('/cameras');
+      const cameras = await api('/cameras', { role: 'operator' });
       camera = cameras.find(item => item.name === 'Camera giả 1');
       readerCamera = cameras.find(item => item.name === 'Camera giả 2');
       assert(camera && readerCamera && cameras.length === 10);
-      browser = await startBrowser(base, until, measureLoad ? '#/' : '#/manage');
+      browser = await startBrowser(base, until, measureLoad ? '#/' : '#/manage', measureLoad ? 'viewer' : 'operator');
       if (!measureLoad) return '10 camera seed · trình duyệt đã mở';
       const playback = await requireGrid();
       return `10/10 đang phát · ${playback.webrtc} WebRTC · ${10 - playback.webrtc} HLS`;
@@ -186,7 +185,7 @@ export async function video({ test, docker, api, until, base, env, engine, measu
         '[f=rtsp:rtsp_transport=tcp]rtsp://mediamtx:8554/cam11_main|[f=rtsp:rtsp_transport=tcp]rtsp://mediamtx:8554/cam11_sub');
       await until(async () => (await path('cam11_main')).ready && (await path('cam11_sub')).ready, 'publisher đồng hồ', 12000);
       clock = await api('/cameras', { method: 'POST', expected: 201, body: {
-        name: 'Đồng hồ T8.7 E2', brand: 'fake', rtsp_main_url: 'rtsp://mediamtx:8554/cam11_main',
+        name: 'test-e-clock', brand: 'fake', rtsp_main_url: 'rtsp://mediamtx:8554/cam11_main',
         rtsp_sub_url: 'rtsp://mediamtx:8554/cam11_sub',
       } });
       const artifacts = await mkdtemp(join(tmpdir(), 'camera-t87-clock-'));
@@ -239,16 +238,32 @@ export async function video({ test, docker, api, until, base, env, engine, measu
       const elapsed = await firstFrame();
       assert(elapsed > 0);
       assert(await browser.read("document.querySelector('.detail-frame').textContent.includes('Trễ khoảng 3–10 giây')"));
+      const hlsTime = () => browser.read("document.querySelector('.detail-frame video').currentTime");
+      const before = await hlsTime();
+      await sleep(6500);
+      assert.equal(await state(detailSelector), 'hls');
+      assert(await hlsTime() > before, 'HLS phải tiếp tục phát khi WebRTC chưa khả dụng');
+      await browser.read(`window.handoffInterrupted = false;
+        window.handoffWatch = setInterval(() => {
+          const surface = document.querySelector('.detail-frame .video-surface');
+          const active = [...surface.querySelectorAll('video')].findLast(video => getComputedStyle(video).opacity !== '0');
+          if (!['hls', 'webrtc'].includes(surface.dataset.playback) || !active.videoWidth || active.readyState < 2) {
+            window.handoffInterrupted = true;
+          }
+        }, 50); true`);
+      const restoredAt = performance.now();
       await browser.read('window.RTCPeerConnection = window.MeasuredPeer; true');
-      await sleep(2000);
-      const afterRestore = await state(detailSelector);
+      await until(async () => await state(detailSelector) === 'webrtc', 'tự chuyển về WebRTC', 25000);
+      const recovered = performance.now() - restoredAt;
+      assert(await browser.read('clearInterval(window.handoffWatch); !window.handoffInterrupted'), 'Hình bị gián đoạn trong lúc chuyển');
+      assert(await browser.read("!document.querySelector('.detail-frame .delay-label')"));
       await browser.read("Object.defineProperty(document,'hidden',{ configurable:true, value:true }); document.dispatchEvent(new Event('visibilitychange')); true");
       await until(async () => await state(detailSelector) === 'paused', 'tạm dừng khi ẩn tab');
       const start = performance.now();
       await browser.read("delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); true");
       let retried;
       await until(async () => ['webrtc', 'hls'].includes(retried = await state(detailSelector)), 'có hình khi kích hoạt lại', 25000);
-      return `HLS có hình sau ${seconds(elapsed)}, có nhãn · gỡ ép: ${afterRestore} · kích hoạt lại ${retried} ${seconds(performance.now() - start)}`;
+      return `HLS có hình sau ${seconds(elapsed)} · tự về WebRTC sau ${seconds(recovered)}, không hụt hình ở mẫu 50 ms · kích hoạt lại ${retried} ${seconds(performance.now() - start)}`;
     });
 
     await test('E4 Dọn luồng nét và luồng nhẹ qua 10 vòng', async () => {
@@ -258,7 +273,7 @@ export async function video({ test, docker, api, until, base, env, engine, measu
       const mainPublisher = 'cam2_main';
       const subPublisher = 'cam2_sub';
       await browser.close();
-      browser = await startBrowser(base, until, '#/manage');
+      browser = await startBrowser(base, until, '#/manage', 'operator');
       await until(() => closed(sub, subPublisher), 'luồng nhẹ đã đóng trước khi đo', 30000);
       await go('#/');
       await until(() => live(sub), 'luồng nhẹ đã mở');

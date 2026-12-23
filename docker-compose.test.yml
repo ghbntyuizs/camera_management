@@ -1,4 +1,6 @@
 services:
+  postgres:
+    ports: !reset []
   mediamtx:
     ports: !override
       - "127.0.0.1:${TEST_WEBRTC_PORT:?}:8889"

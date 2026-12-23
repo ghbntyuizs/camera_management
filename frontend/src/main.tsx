@@ -12,6 +12,9 @@ import { EventLog } from './EventLog';
 import { lastSeenLabel, StatusLabel } from './CameraStatus';
 import { useCameras } from './useCameras';
 import { VideoPlayer } from './VideoPlayer';
+import { AuthProvider, useAuth } from './AuthProvider';
+import { AuthShell, ChangePasswordForm, LoginPage } from './AuthForms';
+import { UserMenu } from './UserMenu';
 import './style.css';
 
 type Columns = 1 | 2 | 3 | 4;
@@ -57,6 +60,7 @@ function CameraUnavailable({ camera, now }: { camera: Camera; now: number }) {
 }
 
 function CameraCard({ camera, visible, now }: { camera: Camera; visible: boolean; now: number }) {
+  const [playing, setPlaying] = useState(false);
   const element = useRef<HTMLElement>(null);
   const [inViewport, setInViewport] = useState(false);
   useEffect(() => {
@@ -70,12 +74,12 @@ function CameraCard({ camera, visible, now }: { camera: Camera; visible: boolean
 
   return (
     <article className="camera-card" ref={element} onDoubleClick={() => { if (camera.enabled) location.hash = cameraLink(camera); }}>
-      {!camera.enabled || camera.status === 'offline' ? <CameraUnavailable camera={camera} now={now} />
-        : <VideoPlayer cameraId={camera.id} quality="sub" active={visible && inViewport} />}
+      {!camera.enabled ? <CameraUnavailable camera={camera} now={now} />
+        : <VideoPlayer cameraId={camera.id} quality="sub" active={visible && inViewport} onPlaying={setPlaying} />}
       <div className="camera-caption">
         <div className="camera-caption-text">
           <h2>{camera.name}</h2>
-          <StatusLabel camera={camera} />
+          <StatusLabel camera={camera.enabled && playing ? { ...camera, status: 'online' } : camera} />
           <span><MapPin size={13} />{locationLabel(camera)}</span>
         </div>
         <span className={'quality-chip' + (!camera.has_sub_stream ? ' quality-main' : '')}>
@@ -90,6 +94,7 @@ function CameraCard({ camera, visible, now }: { camera: Camera; visible: boolean
 }
 
 function CameraDetail({ camera, cameras, visible, now }: { camera: Camera; cameras: Camera[]; visible: boolean; now: number }) {
+  const [playing, setPlaying] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [message, setMessage] = useState('');
@@ -167,15 +172,14 @@ function CameraDetail({ camera, cameras, visible, now }: { camera: Camera; camer
     <>
       <a className="back-link" href="#/"><ArrowLeft size={17} /> Quay lại lưới</a>
       <div className="page-heading detail-heading">
-        <div><h1>{camera.name}</h1><p><MapPin size={16} /> {locationLabel(camera)}</p><StatusLabel camera={camera} /></div>
+        <div><h1>{camera.name}</h1><p><MapPin size={16} /> {locationLabel(camera)}</p><StatusLabel camera={playing ? { ...camera, status: 'online' } : camera} /></div>
         <div className="detail-actions">
           <button className="control" onClick={snapshot}><ArrowDownToLine size={17} /> Chụp ảnh</button>
           <button className="control action-primary" onClick={() => void fullscreen()}><Maximize size={17} /> Toàn màn hình</button>
         </div>
       </div>
       <div className={'detail-frame' + (expanded ? ' detail-expanded' : '')} ref={frame}>
-        {camera.status === 'offline' ? <CameraUnavailable camera={camera} now={now} />
-          : <VideoPlayer cameraId={camera.id} quality="main" active={visible} videoRef={video} />}
+        <VideoPlayer cameraId={camera.id} quality="main" active={visible} videoRef={video} onPlaying={setPlaying} />
         {(expanded || fullscreenActive) && <button className="control exit-fullscreen" onClick={() => void fullscreen()}>
           <Minimize size={16} /> Thoát toàn màn hình
         </button>}
@@ -195,6 +199,9 @@ function CameraDetail({ camera, cameras, visible, now }: { camera: Camera; camer
 }
 
 function App() {
+  const { user } = useAuth();
+  const readOnly = user?.role === 'viewer';
+  const canDelete = user?.role === 'admin';
   const { snapshot, error, toasts, reload } = useCameras();
   const cameras = snapshot?.cameras ?? [];
   const [now, setNow] = useState(Date.now);
@@ -213,6 +220,9 @@ function App() {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (readOnly && route === '#/targets') location.replace('#/');
+  }, [readOnly, route]);
 
   function chooseColumns(value: Columns) {
     setColumns(value);
@@ -221,7 +231,7 @@ function App() {
 
   const enabledCameras = cameras.filter(camera => camera.enabled);
   const management = route === '#/manage';
-  const locations = route === '#/targets';
+  const locations = !readOnly && route === '#/targets';
   const events = route === '#/events';
   const cameraId = cameraRoute(route);
   const targets = snapshot?.targets ?? [];
@@ -245,18 +255,19 @@ function App() {
           <nav aria-label="Điều hướng chính" className="primary-nav">
             <a className="nav-link" href="#/" aria-current={!management && !events && !locations ? 'page' : undefined}><Grid2X2 size={16} /> Giám sát</a>
             <a className="nav-link" href="#/manage" aria-current={management ? 'page' : undefined}><List size={16} /> Danh sách</a>
-            <a className="nav-link" href="#/targets" aria-current={locations ? 'page' : undefined}><MapPin size={16} /> Mục tiêu</a>
+            {!readOnly && <a className="nav-link" href="#/targets" aria-current={locations ? 'page' : undefined}><MapPin size={16} /> Mục tiêu</a>}
             <a className="nav-link" href="#/events" aria-current={events ? 'page' : undefined}><History size={16} /> Nhật ký sự kiện</a>
           </nav>
+          <UserMenu />
         </div>
       </header>
       <main className="layout main">
-        {error && <div className="sync-message" role="status">Chưa đồng bộ được dữ liệu camera. Đang tự thử lại…
+        {error && <div className="sync-message" role="status">{error}
           <button className="control" onClick={reload}>Thử lại ngay</button></div>}
         {!snapshot ? <div className="empty-state" role="status">Đang tải camera…</div>
-          : locations ? <LocationManagement targets={targets} onChange={reload} />
+          : locations ? <LocationManagement targets={targets} onChange={reload} canDelete={canDelete} />
           : management ? <CameraManagement cameras={locatedCameras} catalog={targets}
-            summary={snapshot.summary} onChange={reload} filters={locationFilters} />
+            summary={snapshot.summary} onChange={reload} filters={locationFilters} readOnly={readOnly} canDelete={canDelete} />
           : events ? <EventLog cameras={cameras} revision={snapshot.revision} />
           : cameraId ? selected
             ? <CameraDetail key={selected.id} camera={selected}
@@ -291,4 +302,17 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+function AuthenticatedApp() {
+  const auth = useAuth();
+  if (auth.phase === 'loading') return <main className="auth-page"><div className="auth-loading" role="status">
+    {auth.unavailable ? <>Không kết nối được máy chủ. Vui lòng thử lại.
+      <button className="auth-submit" onClick={auth.check}>Thử lại</button></> : 'Đang kiểm tra phiên đăng nhập…'}
+  </div></main>;
+  if (auth.phase === 'anonymous') return <LoginPage />;
+  if (auth.user?.must_change_password) return <AuthShell title="Đổi mật khẩu" subtitle="Bạn cần đặt mật khẩu mới trước khi tiếp tục.">
+    <ChangePasswordForm forced />
+  </AuthShell>;
+  return <App key={auth.user?.id} />;
+}
+
+createRoot(document.getElementById('root')!).render(<AuthProvider><AuthenticatedApp /></AuthProvider>);

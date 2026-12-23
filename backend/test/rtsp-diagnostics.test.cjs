@@ -69,11 +69,19 @@ test('uses a fresh MediaMTX video probe after a validated direct connection is r
   assert.equal(await confirmRtsp(direct, true, async () => ({ success: true })), direct);
 });
 
-test('does not bypass an unvalidated address or explicit authentication failure', async () => {
+test('requires a validated address and real video to resolve conflicting authentication results', async () => {
   const { confirmRtsp, diagnosis } = require('../dist/diagnostics/rtsp-diagnostics');
   const probe = async () => assert.fail('MediaMTX must not be contacted');
   const timeout = diagnosis('HOST_TIMEOUT', { host: 'camera.test', port: 8554 });
   const auth = diagnosis('AUTH_FAILED', timeout.detail);
   assert.equal(await confirmRtsp(timeout, false, probe), timeout);
-  assert.equal(await confirmRtsp(auth, true, probe), auth);
+  assert.equal(await confirmRtsp(auth, false, probe), auth);
+  assert.equal(await confirmRtsp(auth, true, async () => ({ success: false })), auth);
+  assert.equal(await confirmRtsp(auth, true, async () => ({ success: true })), auth);
+  const verified = await confirmRtsp(auth, true, async requireVideo => {
+    assert.equal(requireVideo, true);
+    return { success: true, video: { codec: 'H264' } };
+  });
+  assert.equal(verified.code, 'OK');
+  assert.equal(verified.direct_code, 'AUTH_FAILED');
 });

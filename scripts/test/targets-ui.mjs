@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-export async function targetsUi({ test, api, until, base, startBrowser }) {
+export async function targetsUi({ test, api, until, base, startBrowser, browserContext }) {
   await test('Quản lý mục tiêu và checkpoint trên giao diện', async () => {
     const suffix = randomUUID().slice(0, 8);
-    const targetName = 'Mục tiêu thử ' + suffix;
-    const checkpointName = 'Cổng thử ' + suffix;
+    const targetName = 'test-target-' + suffix;
+    const checkpointName = 'test-checkpoint-' + suffix;
     const renamedTarget = targetName + ' mới';
     const renamedCheckpoint = checkpointName + ' mới';
-    const browser = await startBrowser(base, until, '#/targets');
+    const browser = await startBrowser(base, until, '#/targets', 'operator');
 
     function click(label, scope = 'body') {
       return browser.read(`(() => {
@@ -66,6 +66,15 @@ export async function targetsUi({ test, api, until, base, startBrowser }) {
         { id: checkpointId, name: renamedCheckpoint },
       ]);
 
+      await browserContext(browser, 'admin');
+      await browser.navigate('?test-session=admin#/targets');
+      await until(() => browser.read(`(() => {
+        const label = [...document.querySelectorAll('.location-select strong')]
+          .find(item => item.textContent === ${JSON.stringify(renamedTarget)});
+        if (!label) return false;
+        label.closest('button').click();
+        return true;
+      })()`), 'chọn mục tiêu bằng phiên quản trị');
       await submit('Xóa checkpoint ' + renamedCheckpoint);
       await until(async () => !await visible(renamedCheckpoint), 'checkpoint biến mất');
       assert.equal((await catalog(renamedTarget)).checkpoints.length, 0);

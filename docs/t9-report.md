@@ -95,3 +95,7 @@ Trong cửa sổ F3 không mở trình duyệt, chạy `docker exec -i <project>
 - Lượt T9.5 chỉ lặp lại cửa sổ 10 phút ở chế độ `direct`. Bảng đối chứng CPU/RAM cả hai chế độ dùng số đã đo trực tiếp ở T9.1.
 - T9.1 từng gặp bước chuẩn bị Socket.IO giả định DB trống sau khi benchmark đã seed, và A0 từng mở được 6/10 WebRTC ở lần đầu. T9.2 từng có B1 bị bộ lọc báo động vì thông báo chứa tiền tố RTSP. Các lần chạy lại đã sửa hoặc kiểm chứng lại các ca đó với tiêu chí ban đầu.
 
+
+## Mốc trước đăng nhập
+
+Tại bước L0, `npm --prefix backend test` đạt 25/25 và `npm --prefix frontend test` đạt 7/7. Mốc được đánh dấu bằng tag `v0.2-before-login`.

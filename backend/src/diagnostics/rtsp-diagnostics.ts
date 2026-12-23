@@ -33,7 +33,7 @@ export async function confirmRtsp(
   addressValidated: boolean,
   probe: (requireVideo: boolean) => Promise<MediaProbe>,
 ): Promise<Diagnosis> {
-  const fallback = addressValidated && (direct.code === 'CONNECTION_REFUSED' || direct.code === 'HOST_TIMEOUT');
+  const fallback = addressValidated && ['CONNECTION_REFUSED', 'HOST_TIMEOUT', 'AUTH_FAILED'].includes(direct.code);
   if (!direct.success && !fallback) return direct;
   try {
     const result = await probe(fallback);

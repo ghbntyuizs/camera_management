@@ -5,7 +5,7 @@ const core = ['postgres', 'backend', 'frontend', 'mediamtx', 'fake-cameras'];
 const seconds = ms => (ms / 1000).toFixed(1) + 's';
 const now = () => performance.now();
 
-export async function resilience({ test, docker, api, until, base, env, startBrowser, restartServices }) {
+export async function resilience({ test, docker, api, until, base, env, startBrowser, restartServices, sessionRecovery }) {
   if (restartServices.some(service => ![...core, 'toàn bộ'].includes(service))) throw new Error('Dịch vụ restart không hợp lệ');
   const targeted = restartServices.length > 0;
   let browser;
@@ -73,6 +73,9 @@ export async function resilience({ test, docker, api, until, base, env, startBro
   }
   async function waitForPlayback(started, limit, check = async () => true) {
     let playback;
+    if (sessionRecovery) await browser.read(`window.__gLoginSeen ??= false; window.__gAuthWatch ??= new MutationObserver(() => {
+      if (location.hash === '#/login' || document.querySelector('[data-testid=login-username]')) window.__gLoginSeen = true;
+    }); window.__gAuthWatch.observe(document.documentElement, { subtree:true, childList:true }); true`);
     const remaining = limit - (now() - started);
     assert(remaining > 0, 'Đã hết thời gian trước khi kiểm tra UI');
     await until(async () => {
@@ -82,13 +85,17 @@ export async function resilience({ test, docker, api, until, base, env, startBro
     }, 'API HTTP 200 và 10/10 ô lưới phát hình', remaining);
     assert(now() - started <= limit, 'Hệ thống hồi phục quá hạn');
     assert.equal(await browser.read('window.__cameraT87Page'), marker, 'Trang bị tải lại');
+    if (sessionRecovery) {
+      assert(await browser.read("!window.__gLoginSeen && location.hash === '#/'"), 'UI chuyển về đăng nhập');
+      await sessionRecovery();
+    }
     return playback;
   }
 
   try {
     if (!await test('A0 Seed 10 camera và mở lưới Chrome', async () => {
       docker('exec', '-T', 'backend', 'npm', 'run', 'seed');
-      const cameras = await api('/cameras');
+      const cameras = await api('/cameras', { role: 'operator' });
       assert.equal(cameras.length, 10);
       assert(cameras.every(camera => camera.enabled && camera.has_sub_stream));
       expectedPaths = cameras.flatMap(({ stream_path }) => [stream_path + '_main', stream_path + '_sub']).sort();
@@ -165,7 +172,8 @@ export async function resilience({ test, docker, api, until, base, env, startBro
         try {
           playback = await waitForPlayback(started, 60000, () => !needPublishers || publishersReady());
         } catch (error) {
-          throw new Error(`${error.message} · dừng ${seconds(stoppedAt - started)} · đo lúc tắt ${seconds(checkedAt - stoppedAt)} · bật ${seconds(resumedAt - checkedAt)}`);
+          const login = sessionRecovery && await browser.read("location.hash === '#/login' || window.__gLoginSeen").catch(() => false);
+          throw new Error(`${error.message} · dừng ${seconds(stoppedAt - started)} · đo lúc tắt ${seconds(checkedAt - stoppedAt)} · bật ${seconds(resumedAt - checkedAt)}${login ? ' · UI về đăng nhập' : ''}`);
         }
         return `/health lúc tắt: trực tiếp ${direct}, nginx ${during} → 200 · lưới 10/10 sau ${seconds(now() - started)} · ${playback.webrtc}/10 WebRTC · cùng trang`;
       });

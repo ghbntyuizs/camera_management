@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 
-export async function encryption({ test, docker, args, env, root, api, base, auth, credential }) {
+export async function encryption({ test, docker, args, env, root, api, fetchAs, auth, credential }) {
   const cameras = [];
   const password = credential.password;
   const encoded = encodeURIComponent(password).toLowerCase();
@@ -16,9 +16,9 @@ export async function encryption({ test, docker, args, env, root, api, base, aut
   try {
     const ready = await test('D1 Ciphertext khác nhau, IV riêng', async () => {
       for (const i of [1, 2]) {
-        cameras.push(await post('/cameras', { name: 'T8.7 D ' + i, rtsp_main_url: source, ...credential }, 201));
+        cameras.push(await post('/cameras', { name: 'test-d ' + i, rtsp_main_url: source, ...credential }, 201));
       }
-      const rows = sql("SELECT password_encrypted FROM cameras WHERE name IN ('T8.7 D 1', 'T8.7 D 2') ORDER BY name");
+      const rows = sql("SELECT password_encrypted FROM cameras WHERE name IN ('test-d 1', 'test-d 2') ORDER BY name");
       scan('password_encrypted', rows);
       const values = rows.split(/\r?\n/);
       assert(values.length === 2 && values.every(value => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value)), 'Cần 2 giá trị AES-GCM');
@@ -36,13 +36,13 @@ export async function encryption({ test, docker, args, env, root, api, base, aut
           ['stream-info', '/api/cameras/' + id + '/stream-info'],
           ['test-connection OK', '/api/cameras/test-connection', { camera_id: id }, 200, 'OK'],
           ['test-connection lỗi', '/api/cameras/test-connection', { camera_id: id, password: password + '-wrong' }, 200, 'AUTH_FAILED'],
-          ['PATCH /cameras/:id', '/api/cameras/' + id, { name: 'T8.7 D 1 đổi tên' }],
-          ['error response', '/api/cameras', { name: 'T8.7 D invalid', rtsp_main_url: 'https://tester:' + encodeURIComponent(password) + '@fixture-auth/live' }, 400],
+          ['PATCH /cameras/:id', '/api/cameras/' + id, { name: 'test-d 1 đổi tên' }],
+          ['error response', '/api/cameras', { name: 'test-d invalid', rtsp_main_url: 'https://tester:' + encodeURIComponent(password) + '@fixture-auth/live' }, 400],
           ['GET /events', '/api/events'],
-          ['Swagger JSON', `http://127.0.0.1:${env.TEST_BACKEND_PORT}/api/docs-json`],
+          ['Swagger JSON', '/api/docs-json'],
         ];
         for (const [label, url, body, status = 200, code] of responseTargets) {
-          const res = await fetch(url.startsWith('http') ? url : base + url, {
+          const res = await fetchAs(body ? 'operator' : 'admin', url === '/api/docs-json' ? url : url.slice(4), {
             method: body ? (label.startsWith('PATCH') ? 'PATCH' : 'POST') : 'GET',
             headers: body ? { 'content-type': 'application/json' } : undefined,
             body: body ? JSON.stringify(body) : undefined,

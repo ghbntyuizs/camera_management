@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { startBrowser, reservePorts } from './browser.mjs';
+import { createRequire } from 'node:module';
+import { testAuth } from './auth.mjs';
+import { startBrowser as openBrowser, reservePorts } from './browser.mjs';
 import { resilience } from './resilience.mjs';
 import { crud } from './crud.mjs';
 import { connectionForm } from './connection-form.mjs';
 import { targetsUi } from './targets-ui.mjs';
 import { apiContract } from './api-contract.mjs';
+import { authData } from './auth-data.mjs';
+import { authApi } from './auth-api.mjs';
 import { encryption } from './encryption.mjs';
 import { video } from './video.mjs';
 import { statusTests } from './status.mjs';
@@ -27,11 +31,14 @@ const onlyGroupB = process.argv.includes('--group-b');
 const onlyGroupC = process.argv.includes('--group-c');
 const onlyGroupD = process.argv.includes('--group-d');
 const onlyGroupE = process.argv.includes('--group-e');
+const onlyGroupG = process.argv.includes('--group-g');
 const onlyGroupF = process.argv.includes('--group-f');
 const onlyTargetsUi = process.argv.includes('--targets-ui');
+const onlyAuthData = process.argv.includes('--auth-data');
+const onlyAuthApi = process.argv.includes('--auth-api');
 const contract = process.argv.find(arg => arg.startsWith('--contract='))?.slice('--contract='.length);
 const measureHealth = process.argv.includes('--health-benchmark');
-const allGroups = !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE && !onlyGroupF && !onlyTargetsUi && !contract;
+const allGroups = !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE && !onlyGroupF && !onlyGroupG && !onlyTargetsUi && !onlyAuthData && !onlyAuthApi && !contract;
 const env = {
   ...process.env,
   CAMERA_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
@@ -42,6 +49,8 @@ const env = {
   OFFLINE_THRESHOLD_SEC: '12',
   HEALTH_CONCURRENCY: '3',
   EVENTS_RETENTION_DAYS: '90',
+  AUTH_COOKIE_SECURE: onlyGroupG ? 'true' : 'false',
+  SWAGGER_ENABLED: onlyAuthData ? 'false' : 'true',
 };
 const args = ['compose', '-p', project, '-f', 'docker-compose.yml', '-f', 'docker-compose.test.yml'];
 const cancelled = new AbortController();
@@ -51,6 +60,15 @@ const canary = 'CANARY-pw-7f3a@/:#%';
 const credential = { username: 'tester', password: canary };
 const auth = 'fixture-auth:8554/live';
 let base;
+let testSession;
+let testGroup = 0;
+const WebSocket = createRequire(new URL('../../backend/package.json', import.meta.url))('ws');
+
+async function startBrowser(base, until, route = '#/', role = 'viewer') {
+  return openBrowser(base, until, route, {
+    beforeNavigate: browser => testSession.browserContext(browser, role),
+  });
+}
 let failures = 0;
 let passed = 0;
 
@@ -64,17 +82,17 @@ function docker(...command) {
   }
 }
 
-async function test(name, run) {
+async function test(name, run, vietnamese = false) {
   if (cancelled.signal.aborted) throw new Error('Đã hủy bộ test');
   const start = performance.now();
   try {
     const metrics = await run();
     passed++;
-    console.log(`PASS ${name} · ${Math.round(performance.now() - start)} ms · ${metrics}`);
+    console.log(`${vietnamese ? 'ĐẠT' : 'PASS'} ${name} · ${Math.round(performance.now() - start)} ms · ${metrics}`);
     return true;
   } catch (error) {
     failures++;
-    console.error(`FAIL ${name} · ${Math.round(performance.now() - start)} ms · ${error.message}`);
+    console.error(`${vietnamese ? 'KHÔNG ĐẠT' : 'FAIL'} ${name} · ${Math.round(performance.now() - start)} ms · ${error.message}`);
     return false;
   }
 }
@@ -89,8 +107,9 @@ async function until(check, label, timeout = 20000) {
   throw new Error(`Quá hạn ${timeout} ms · ${label}`);
 }
 
-async function api(path, { method = 'GET', body, expected = 200 } = {}) {
-  const res = await fetch(base + '/api' + path, {
+async function api(path, { method = 'GET', body, expected = 200, role = method === 'DELETE' ? 'admin' : method === 'GET' ? 'viewer' : 'operator' } = {}) {
+  const send = path === '/health' ? testSession.request : testSession.fetchAs.bind(null, role);
+  const res = await send(path, {
     method, headers: body ? { 'content-type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.any([cancelled.signal, AbortSignal.timeout(18000)]),
@@ -218,10 +237,10 @@ function assertNoProbes() {
   assert.equal(docker('exec', '-T', 'backend', 'node', '-e', inspect), '0', 'MediaMTX còn path probe_');
 }
 
-function realtime() {
+async function realtime() {
   const url = new URL('/socket.io/?EIO=4&transport=websocket', base);
   url.protocol = 'ws:';
-  const socket = new WebSocket(url);
+  const socket = new WebSocket(url, { headers: { Cookie: await testSession.sessionCookie('viewer') } });
   const events = [];
   let connected = false;
   socket.onmessage = ({ data }) => {
@@ -244,7 +263,7 @@ function managedPath(path) {
 }
 
 async function lifecycle() {
-  const stream = realtime();
+  const stream = await realtime();
   let camera;
   const status = async () => (await api('/cameras/' + camera.id)).status;
   const count = async type => (await api(`/events?cameraId=${camera.id}&type=${type}`)).total;
@@ -252,7 +271,7 @@ async function lifecycle() {
     if (!await test('Thêm camera và Socket.IO qua nginx', async () => {
       await until(stream.connected, 'kết nối namespace /realtime', 5000);
       camera = await api('/cameras', { method: 'POST', expected: 201, body: {
-        name: 'Fixture T8.7', brand: 'other', rtsp_main_url: 'rtsp://' + auth, ...credential,
+        name: 'test-a-fixture', brand: 'other', rtsp_main_url: 'rtsp://' + auth, ...credential,
       } });
       await until(async () => await status() === 'online' && stream.received('camera:status', camera.id, 'online'), 'camera online');
       assert(stream.received('camera:added', camera.id));
@@ -292,7 +311,7 @@ async function lifecycle() {
     });
 
     await test('Sửa, tắt và xóa camera', async () => {
-      await api('/cameras/' + camera.id, { method: 'PATCH', body: { name: 'Fixture T8.7 đổi tên' } });
+      await api('/cameras/' + camera.id, { method: 'PATCH', body: { name: 'test-a-fixture đổi tên' } });
       await until(() => stream.received('camera:updated', camera.id), 'camera:updated', 5000);
       await api('/cameras/' + camera.id + '/enabled', { method: 'PATCH', body: { enabled: false } });
       assert.equal(await status(), 'unknown');
@@ -323,10 +342,19 @@ try {
         return false;
       }
     }, 'PostgreSQL nhận kết nối TCP', 120000);
+    if (onlyAuthApi && !onlyAuthData && !onlyGroupA && !onlyGroupB && !onlyGroupC && !onlyGroupD && !onlyGroupE &&
+        !onlyGroupF && !onlyTargetsUi && !measureHealth && !contract) {
+      docker('up', '-d', '--build', '--wait', '--wait-timeout', '120', 'backend');
+      return `${project} · API xác thực trực tiếp trên loopback`;
+    }
     docker('up', '-d', '--build', '--wait', '--wait-timeout', '120', ...services);
     const address = docker('port', 'frontend', '80');
     assert.match(address, /^127\.0\.0\.1:\d+$/);
     base = 'http://' + address;
+    testSession = testAuth({ args, env, root, ip: () => '198.51.100.' + (100 + testGroup) });
+    if (onlyAuthData) return `${project} · cổng ${address.split(':').pop()} · PostgreSQL sẵn sàng`;
+    testSession.setupTestUsers();
+    if (onlyGroupG) return `${project} · cổng ${address.split(':').pop()} · xác thực qua loopback`;
     await until(async () => {
       try {
         return (await diagnose(auth, credential)).code === 'OK'
@@ -339,7 +367,19 @@ try {
     return `${project} · cổng ${address.split(':').pop()} · 2 codec sẵn sàng`;
   });
   if (ready) {
-    if (contract) await test('Đối chiếu route và phản hồi API', () => apiContract({ base, docker, destination: contract }));
+    if (onlyGroupG) {
+      const { groupG } = await import('./group-g.mjs');
+      testGroup = 7;
+      const report = (name, run) => test(name, run, true);
+      await groupG({ test: report, docker, args, env, root, auth: testSession, api, until, base });
+    }
+    if (onlyAuthApi) await authApi({ test, docker, args, env, root });
+    if (onlyAuthData) {
+      await authData({ test, docker, api, args, env, root, until });
+      if (onlyGroupA || onlyGroupB || onlyGroupC || onlyGroupD || onlyGroupE || onlyGroupF ||
+          onlyTargetsUi || measureHealth || contract) testSession.setupTestUsers();
+    }
+    if (contract) await test('Đối chiếu route và phản hồi API', () => apiContract({ auth: testSession, destination: contract }));
     if (measureHealth) await healthBenchmark({
       test, docker, api, until, env, signal: cancelled.signal,
       engine: async (...command) => {
@@ -348,32 +388,59 @@ try {
       },
     });
     if (allGroups || onlyGroupC) {
+      testGroup = 3;
       await diagnostics();
-      await connectionForm({ test, docker, api, until, base, startBrowser, auth, credential, checkRedaction, assertNoProbes });
+      await connectionForm({ test, docker, api, until, base, startBrowser: openBrowser, loginForm: testSession.loginForm, auth, credential, checkRedaction, assertNoProbes });
     }
     if (allGroups || onlyGroupA) {
+      testGroup = 1;
       if (!restartServices.length && !measureHealth) await lifecycle();
       await resilience({ test, docker, api, until, base, env, startBrowser, restartServices });
     }
-    if (allGroups || onlyGroupB) await crud({ test, docker, api, until, base, auth, credential, checkRedaction });
-    if (allGroups || onlyTargetsUi) await targetsUi({ test, api, until, base, startBrowser });
-    if (allGroups || onlyGroupD) await encryption({ test, docker, args, env, root, api, base, auth, credential });
-    if (allGroups || onlyGroupE) await video({
-      test, docker, api, until, base, env,
-      measureLoad: !process.argv.includes('--skip-video-load') && !process.argv.includes('--video-readers-only'),
-      loadOnly: process.argv.includes('--video-load-only'), readersOnly: process.argv.includes('--video-readers-only'),
-      engine: (...command) => execFileSync('docker', command, { cwd: root, env, encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'], timeout: 25000 }).trim(),
-    });
-    if (allGroups || onlyGroupF) await statusTests({
-      test, docker, api, until, env, signal: cancelled.signal,
-      publisherOnly,
-    });
+    if (allGroups || onlyGroupB) {
+      testGroup = 2;
+      await crud({ test, docker, api, until, fetchAs: testSession.fetchAs, auth, credential, checkRedaction });
+    }
+    if (allGroups || onlyTargetsUi) await targetsUi({ test, api, until, base, startBrowser, browserContext: testSession.browserContext });
+    if (allGroups || onlyGroupD) {
+      testGroup = 4;
+      await encryption({ test, docker, args, env, root, api, fetchAs: testSession.fetchAs, auth, credential });
+    }
+    if (allGroups || onlyGroupE) {
+      testGroup = 5;
+      await video({
+        test, docker, api, until, base, env, startBrowser,
+        measureLoad: !process.argv.includes('--skip-video-load') && !process.argv.includes('--video-readers-only'),
+        loadOnly: process.argv.includes('--video-load-only'), readersOnly: process.argv.includes('--video-readers-only'),
+        engine: (...command) => execFileSync('docker', command, { cwd: root, env, encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'], timeout: 25000 }).trim(),
+      });
+    }
+    if (allGroups || onlyGroupF) {
+      testGroup = 6;
+      await statusTests({
+        test, docker, api, until, env, signal: cancelled.signal,
+        publisherOnly,
+      });
+    }
   }
 } catch (error) {
   failures++;
   console.error('FAIL bộ chạy · ' + error.message);
 } finally {
+  try {
+    testSession?.cleanupTestUsers();
+    if (onlyGroupG && testSession) {
+      assert.equal(testSession.sql("SELECT count(*) FROM users WHERE username LIKE 'test-%'"), '0');
+      assert.equal(testSession.sql(`SELECT (SELECT count(*) FROM cameras WHERE name LIKE 'test-%')
+        + (SELECT count(*) FROM camera_targets WHERE name LIKE 'test-%')
+        + (SELECT count(*) FROM camera_checkpoints WHERE name LIKE 'test-%')`), '0');
+      console.log('ĐẠT dọn dữ liệu · 0 tài khoản, camera, mục tiêu hoặc checkpoint test-%');
+    }
+  } catch (error) {
+    failures++;
+    console.error('FAIL dọn tài khoản thử · ' + error.message);
+  }
   try {
     docker('down', '--volumes', '--rmi', 'local');
     console.log(`PASS dọn tài nguyên · ${project}`);

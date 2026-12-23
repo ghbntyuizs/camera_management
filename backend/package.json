@@ -8,7 +8,10 @@
     "start": "node dist/main.js",
     "seed": "node dist/seed.js",
     "migration:run": "node dist/migration-cli.js run",
-    "migration:revert": "node dist/migration-cli.js revert"
+    "migration:revert": "node dist/migration-cli.js revert",
+    "user:create": "node dist/auth/user-cli.js create",
+    "user:reset-password": "node dist/auth/user-cli.js reset-password",
+    "user:list": "node dist/auth/user-cli.js list"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

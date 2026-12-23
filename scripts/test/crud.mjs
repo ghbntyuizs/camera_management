@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
-export async function crud({ test, docker, api, until, base, auth, credential, checkRedaction }) {
+export async function crud({ test, docker, api, until, fetchAs, auth, credential, checkRedaction }) {
   const source = 'rtsp://' + auth;
-  const input = { name: 'T8.7 B camera', brand: 'other', rtsp_main_url: source, rtsp_sub_url: source, ...credential };
+  const input = { name: 'test-b camera', brand: 'other', rtsp_main_url: source, rtsp_sub_url: source, ...credential };
   let camera;
   const cameraRoute = () => '/cameras/' + camera.id;
   const cameraPath = stream => camera.stream_path + '_' + stream;
@@ -66,18 +66,18 @@ export async function crud({ test, docker, api, until, base, auth, credential, c
       checkError(await post(input, 409), 409, 'CAMERA_NAME_EXISTS');
       checkError(await post({}, 400), 400, 'INVALID_FIELDS');
       for (const [i, url] of ['http://fixture-auth:8554/live', 'rtsp://', 'not a URL'].entries()) {
-        checkError(await post({ ...input, name: 'T8.7 B invalid ' + i, rtsp_main_url: url }, 400),
+        checkError(await post({ ...input, name: 'test-b invalid ' + i, rtsp_main_url: url }, 400),
           400, 'INVALID_RTSP_URL');
       }
-      checkError(await post({ ...input, name: 'T8.7 B unknown', unrecognized: true }, 400), 400, 'UNKNOWN_FIELD');
+      checkError(await post({ ...input, name: 'test-b unknown', unrecognized: true }, 400), 400, 'UNKNOWN_FIELD');
       return '201 · 2 path · trùng 409 · thiếu trường, 3 URL sai và 1 trường lạ trả 400 đúng mã';
     });
 
     if (camera) {
       await test('B2 Đổi tên, cập nhật URL và giữ mật khẩu', async () => {
         trace('DELETE');
-        const renamed = await request(cameraRoute(), 'PATCH', { name: 'T8.7 B camera đổi tên' });
-        assert.equal(renamed.name, 'T8.7 B camera đổi tên');
+        const renamed = await request(cameraRoute(), 'PATCH', { name: 'test-b camera đổi tên' });
+        assert.equal(renamed.name, 'test-b camera đổi tên');
         assert.equal(trace().writes.filter(write => write.path.startsWith(camera.stream_path)).length, 0);
         const encrypted = sql(`SELECT md5(password_encrypted) FROM cameras WHERE id = '${camera.id}'`);
         assert(encrypted.length > 0, 'Fixture phải có mật khẩu mã hóa');
@@ -134,7 +134,7 @@ export async function crud({ test, docker, api, until, base, auth, credential, c
       const paths = listPaths().filter(path => path.startsWith('camera_'));
       docker('stop', '-t', '3', 'mediamtx');
       try {
-        checkError(await post({ ...input, name: 'T8.7 B không được lưu' }, 503), 503, 'SERVICE_UNAVAILABLE');
+        checkError(await post({ ...input, name: 'test-b không được lưu' }, 503), 503, 'SERVICE_UNAVAILABLE');
         checkError(await api('/health', { expected: 503 }), 503, 'SERVICE_UNAVAILABLE');
         assert.equal(rowCount(), before);
       } finally {
@@ -153,8 +153,8 @@ export async function crud({ test, docker, api, until, base, auth, credential, c
     await test('B6 POST trùng tên và probe chạy song song', async () => {
       const before = listPaths();
       const rows = rowCount();
-      const payload = { ...input, name: 'T8.7 B concurrent' };
-      const responses = await Promise.all(Array.from({ length: 5 }, () => fetch(base + '/api/cameras', {
+      const payload = { ...input, name: 'test-b concurrent' };
+      const responses = await Promise.all(Array.from({ length: 5 }, () => fetchAs('operator', '/cameras', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
         signal: AbortSignal.timeout(15000),
       }).then(async response => ({ status: response.status, data: await response.json() }))));

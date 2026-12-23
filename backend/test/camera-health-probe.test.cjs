@@ -11,6 +11,18 @@ const secrets = { source: (url, record) => {
   return url;
 } };
 
+test('a ready sub stream marks the camera online without pulling the main stream', async () => {
+  const row = { ...camera, rtsp_sub_url: camera.rtsp_main_url };
+  const media = {
+    async isManagedPathReady(path) {
+      assert.equal(path, 'camera_example_sub');
+      return true;
+    },
+    checkManagedPath() { assert.fail('The main stream should not be checked'); },
+  };
+  assert.deepEqual(await probeCameraHealth(row, media, secrets, 'direct'), { success: true, code: undefined });
+});
+
 function fixture(codes, ready = false) {
   const media = new MediaMTX();
   const calls = [];
